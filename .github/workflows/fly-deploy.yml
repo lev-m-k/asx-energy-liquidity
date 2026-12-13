@@ -1,0 +1,29 @@
+# Redeploys whenever you upload changed files to GitHub (or edit them in the browser).
+# Also runnable by hand: Actions -> "Fly deploy" -> Run workflow.
+# The data on the Fly disk is never touched by a deploy.
+name: Fly deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'pipeline/**'
+      - 'dashboard/**'
+      - 'service/**'
+      - 'config.fly.json'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'fly.toml'
+
+concurrency: fly-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl deploy --remote-only --ha=false
