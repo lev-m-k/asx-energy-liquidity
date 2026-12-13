@@ -1,7 +1,7 @@
 # Fly.io settings for the ASX liquidity dashboard.
 # Change `app` to a unique name before the first deploy (it becomes <app>.fly.dev).
 app = "aer-asx-liquidity"
-primary_region = "syd"            # Sydney
+primary_region = "sin"            # Singapore
 
 [build]
 
