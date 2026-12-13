@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.git/
+.github/
+*.md
+*.ipynb
+secrets.json
+config.json
+data/
+dashboard/output/
+service/logs/

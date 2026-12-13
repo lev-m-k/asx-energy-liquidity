@@ -1,0 +1,32 @@
+# Fly.io settings for the ASX liquidity dashboard.
+# Change `app` to a unique name before the first deploy (it becomes <app>.fly.dev).
+app = "aer-asx-liquidity"
+primary_region = "syd"            # Sydney
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"      # never sleep: the morning build runs inside this machine
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[mounts]]
+  source = "asx_data"             # the data disk, created by the setup workflow
+  destination = "/data"
+  snapshot_retention = 14         # Fly keeps a daily snapshot of the disk for this many days
+  auto_extend_size_threshold = 80 # when the disk is 80% full, grow it...
+  auto_extend_size_increment = "5GB"
+  auto_extend_size_limit = "50GB" # ...up to this size
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"                  # the build loads a lot of ticker data; lower it if it stays well under

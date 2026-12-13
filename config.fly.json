@@ -1,0 +1,63 @@
+{
+  "_note": "Settings for the copy that runs on Fly. Paths are on the Fly volume (/data).",
+  "data_dir": "/data/asx",
+  "output_dir": "/data/dashboard",
+  "state_dir": "/data/service",
+  "ssl_verify": true,
+  "service": {
+    "host": "0.0.0.0",
+    "port": 8080,
+    "live_polling": false,
+    "allowed_ips": ""
+  },
+  "daily": {
+    "enabled": true,
+    "run_after": "07:45",
+    "run_before": "15:30",
+    "retry_minutes": 30,
+    "max_attempts": 3,
+    "require_files": [
+      "tradelog/tradelog.csv",
+      "daily settlement/quarterly base futures caps daily settlement.csv",
+      "daily settlement/yearly base futures caps daily settlement.csv",
+      "open interest/open interest.csv",
+      "liquidity/ticker_history/manifest.csv"
+    ],
+    "steps": [
+      {
+        "name": "settlement, tradelog, open interest",
+        "cmd": [
+          "{python}",
+          "{pipeline}/run_all_updates.py"
+        ],
+        "cwd": "{pipeline}",
+        "continue_on_error": true
+      },
+      {
+        "name": "ticker download",
+        "cmd": [
+          "{python}",
+          "{pipeline}/asx_ticker_history.py",
+          "download"
+        ],
+        "cwd": "{pipeline}"
+      },
+      {
+        "name": "clean + monthly tables",
+        "cmd": [
+          "{python}",
+          "{pipeline}/asx_buckets.py"
+        ],
+        "cwd": "{pipeline}"
+      },
+      {
+        "name": "build dashboard",
+        "cmd": [
+          "{python}",
+          "{root}/dashboard/build_dashboard.py"
+        ],
+        "cwd": "{root}/dashboard"
+      }
+    ]
+  }
+}
