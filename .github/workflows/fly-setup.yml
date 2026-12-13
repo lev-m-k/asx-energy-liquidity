@@ -29,7 +29,7 @@ jobs:
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Read the app name from fly.toml
@@ -48,7 +48,7 @@ jobs:
           if flyctl volumes list --app "$APP" | grep -q asx_data; then
             echo "Disk asx_data already exists"
           else
-            flyctl volumes create asx_data --region syd --size "${{ inputs.disk_gb }}" \
+            flyctl volumes create asx_data --region sin --size "${{ inputs.disk_gb }}" \
               --snapshot-retention 14 --app "$APP" --yes
           fi
 
