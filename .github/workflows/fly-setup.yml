@@ -1,0 +1,73 @@
+# Run ONCE, from the GitHub website: Actions -> "Fly setup (run once)" -> Run workflow.
+# Creates the Fly app and its data disk in Sydney, stores the secrets, and deploys.
+# flyctl runs on GitHub's machines, so nothing is installed or run on your PC.
+# Safe to run again (e.g. to change a secret): it skips what already exists.
+#
+# Repository secrets needed (Settings -> Secrets and variables -> Actions):
+#   FLY_API_TOKEN   a Fly token (SETUP.md, Part 2)
+#   ASX_API_TOKEN   your ASX Energy API token
+# Optional:
+#   DASH_PASSWORD   only if you ever want a login on the dashboard
+#   UPLOAD_KEY      only to reset the notebooks' key (the app makes one by itself)
+name: Fly setup (run once)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type SETUP to create the app, data disk and secrets, then deploy'
+        required: true
+      disk_gb:
+        description: 'Data disk size in GB (it also grows by itself when 80% full)'
+        required: true
+        default: '5'
+
+jobs:
+  setup:
+    if: inputs.confirm == 'SETUP'
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Read the app name from fly.toml
+        run: echo "APP=$(grep -E '^app *=' fly.toml | cut -d'"' -f2)" >> "$GITHUB_ENV"
+
+      - name: Create the app (skipped if it already exists)
+        run: |
+          if flyctl status --app "$APP" > /dev/null 2>&1; then
+            echo "App $APP already exists"
+          else
+            flyctl apps create "$APP" --org "${{ vars.FLY_ORG || 'personal' }}"
+          fi
+
+      - name: Create the data disk in Sydney (skipped if it exists)
+        run: |
+          if flyctl volumes list --app "$APP" | grep -q asx_data; then
+            echo "Disk asx_data already exists"
+          else
+            flyctl volumes create asx_data --region syd --size "${{ inputs.disk_gb }}" \
+              --snapshot-retention 14 --app "$APP" --yes
+          fi
+
+      - name: Store the secrets
+        env:
+          ASX_API_TOKEN: ${{ secrets.ASX_API_TOKEN }}
+          DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+          UPLOAD_KEY: ${{ secrets.UPLOAD_KEY }}
+        run: |
+          test -n "$ASX_API_TOKEN" || { echo "Add the repository secret ASX_API_TOKEN first"; exit 1; }
+          flyctl secrets set --stage --app "$APP" ASX_API_TOKEN="$ASX_API_TOKEN"
+          for v in DASH_PASSWORD UPLOAD_KEY; do
+            if [ -n "${!v}" ]; then flyctl secrets set --stage --app "$APP" "$v=${!v}"; fi
+          done
+
+      - name: Deploy (one machine only)
+        run: flyctl deploy --remote-only --ha=false --app "$APP"
+
+      - name: Show the result
+        run: |
+          flyctl status --app "$APP"
+          echo "Site: https://$APP.fly.dev   (health: https://$APP.fly.dev/health)"
