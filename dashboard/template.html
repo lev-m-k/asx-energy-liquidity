@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASX electricity futures: liquidity and microstructure monitor</title>
+<!--__ECHARTS_TAG__-->
+<style>
+  :root {
+    --paper: #FFFFFF;
+    --tint: #F7F8FA;
+    --ink: #1A2433;
+    --ink-soft: #4A5568;
+    --muted: #6B7280;
+    --imf-navy: #003366;
+    --imf-blue: #005596;
+    --imf-teal: #0F766E;
+    --imf-red: #B83A2D;
+    --imf-amber: #B7791F;
+    --rule: #CBD5E1;
+    --rule-light: #E5E7EB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Masthead */
+  .masthead {
+    border-top: 4px solid var(--imf-navy);
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .masthead-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 18px 28px 0;
+  }
+  .mast-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 14px;
+  }
+  .mast-title h1 {
+    font-size: 21px;
+    font-weight: 600;
+    color: var(--imf-navy);
+    letter-spacing: -0.2px;
+  }
+  .mast-subtitle {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-top: 3px;
+  }
+  .mast-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .mast-meta strong { color: var(--ink); font-weight: 600; }
+
+  .mast-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    border-top: 1px solid var(--rule-light);
+    padding-top: 2px;
+    min-height: 41px;
+  }
+  .nav-tabs { display: flex; gap: 26px; }
+  .nav-tab {
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    padding: 10px 2px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .nav-tab:hover { color: var(--imf-navy); }
+  .nav-tab.active {
+    color: var(--imf-navy);
+    border-bottom-color: var(--imf-navy);
+  }
+
+  /* Contract selector shown strictly on Contract detail */
+  .controls {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 0;
+  }
+  .controls.visible { display: flex; }
+  .ctrl-group { display: flex; align-items: center; gap: 6px; }
+  .ctrl-group label { font-size: 12px; color: var(--muted); }
+  .ctrl-group select, .inline-select {
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .ctrl-group select:focus, .inline-select:focus {
+    outline: none;
+    border-color: var(--imf-blue);
+  }
+
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 22px 28px 40px;
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .pos { color: var(--imf-teal); }
+  .neg { color: var(--imf-red); }
+
+  /* Square status indicator */
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .sq { width: 8px; height: 8px; display: inline-block; flex-shrink: 0; }
+  .sq.danger { background: #B83A2D; }
+  .sq.info   { background: #005596; }
+  .sq.warn   { background: #C78D20; }
+  .sq.ok     { background: #1E7B6E; }
+  .sq.muted  { background: #94A3B8; }
+
+  /* Editorial notice strip */
+  .notice {
+    display: none;
+    padding: 9px 14px;
+    margin-bottom: 18px;
+    font-size: 12px;
+    color: #5C3D0E;
+    background: #FBF7EE;
+    border-left: 3px solid #C78D20;
+  }
+  .notice.show { display: block; }
+
+  /* Summary band */
+  .summary-band {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-top: 2px solid var(--imf-navy);
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 26px;
+    background: var(--tint);
+  }
+  .summary-col {
+    padding: 14px 18px;
+    border-right: 1px solid var(--rule-light);
+  }
+  .summary-col:last-child { border-right: none; }
+  .summary-col h3 {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--imf-navy);
+    margin-bottom: 10px;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 5px; }
+  .kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .kv-row .k { color: var(--ink-soft); }
+  .kv-row .v { font-weight: 600; color: var(--ink); }
+  .kv-row .sub-v { font-size: 11.5px; color: var(--muted); font-weight: 400; margin-left: 5px; }
+
+  @media (max-width: 1120px) {
+    .summary-band { grid-template-columns: repeat(2, 1fr); }
+    .summary-col:nth-child(2) { border-right: none; }
+    .summary-col:nth-child(1), .summary-col:nth-child(2) { border-bottom: 1px solid var(--rule-light); }
+  }
+  @media (max-width: 640px) {
+    .summary-band { grid-template-columns: 1fr; }
+    .summary-col { border-right: none; border-bottom: 1px solid var(--rule-light); }
+  }
+
+  /* Section & figure layout */
+  .section { margin-bottom: 30px; }
+  .section-bar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .section-bar-label { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+  .bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    margin-bottom: 28px;
+  }
+  .grid-2-divided {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    margin-bottom: 28px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+  .grid-2-divided > .panel {
+    padding: 20px 26px 20px 0;
+    border-right: 1px solid var(--rule-light);
+  }
+  .grid-2-divided > .panel:last-child {
+    padding: 20px 0 20px 26px;
+    border-right: none;
+  }
+  @media (max-width: 1040px) {
+    .grid-2, .grid-2-divided { grid-template-columns: 1fr; gap: 24px; }
+    .grid-2-divided { border-bottom: none; }
+    .grid-2-divided > .panel,
+    .grid-2-divided > .panel:last-child {
+      padding: 18px 0;
+      border-right: none;
+      border-bottom: 1px solid var(--rule-light);
+    }
+  }
+
+  .fig-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 10px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--rule-light);
+  }
+  .fig-title { font-size: 14.5px; font-weight: 600; color: var(--imf-navy); }
+  .fig-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Flat filter buttons */
+  .btn-group { display: flex; flex-wrap: wrap; gap: 4px; }
+  .flt-btn {
+    border: 1px solid var(--rule);
+    background: var(--tint);
+    color: var(--ink-soft);
+    padding: 4px 10px;
+    border-radius: 2px;
+    font-size: 12px;
+    font-family: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .flt-btn:hover { border-color: var(--imf-blue); color: var(--imf-navy); }
+  .flt-btn.active { background: var(--imf-blue); border-color: var(--imf-blue); color: #FFFFFF; }
+  .flt-btn-sm { padding: 3px 9px; font-size: 11.5px; }
+
+  /* Anchored methodological popover */
+  .method-trigger {
+    border: none;
+    background: transparent;
+    color: var(--imf-blue);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    padding: 2px 0;
+    border-bottom: 1px dotted var(--imf-blue);
+    white-space: nowrap;
+  }
+  .method-trigger:hover { color: var(--imf-navy); border-bottom-style: solid; }
+  .method-pop {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: min(560px, 100%);
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-top: 2px solid var(--imf-navy);
+    padding: 14px 16px;
+    z-index: 40;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  }
+  .method-pop.open { display: block; }
+  .method-pop-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--rule-light);
+  }
+  .method-pop-head h4 { font-size: 13px; font-weight: 600; color: var(--imf-navy); }
+  .method-close {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .method-close:hover { color: var(--ink); text-decoration: underline; }
+  .method-intro { font-size: 12px; color: var(--ink-soft); margin-bottom: 10px; line-height: 1.5; }
+  .method-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .method-table td {
+    padding: 5px 8px 5px 0;
+    vertical-align: top;
+    border-top: 1px solid var(--rule-light);
+    line-height: 1.45;
+  }
+  .method-table td.m-band { width: 145px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .method-table td.m-desc { color: var(--ink-soft); }
+  .method-foot {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule-light);
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  /* Heatmaps */
+  table.hm-tbl {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 3px;
+    table-layout: fixed;
+  }
+  table.hm-tbl th {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    padding: 4px 2px 6px;
+    text-align: center;
+  }
+  table.hm-tbl th:first-child { width: 48px; text-align: left; }
+  table.hm-tbl td.hm-state { font-weight: 600; font-size: 12.5px; color: var(--imf-navy); text-align: left; }
+  table.hm-tbl td.hm-cell {
+    border-radius: 2px;
+    padding: 9px 6px;
+    text-align: center;
+    cursor: pointer;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    vertical-align: middle;
+  }
+  table.hm-tbl td.hm-cell:hover { border-color: var(--imf-navy); }
+  table.hm-tbl td.hm-empty {
+    background: var(--tint);
+    color: #CBD5E1;
+    border-radius: 2px;
+    text-align: center;
+    padding: 12px 4px;
+    font-size: 11px;
+  }
+  .hm-main { font-size: 13.5px; font-weight: 600; line-height: 1.2; }
+  .hm-sub  { font-size: 11px; opacity: 0.9; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hm-code { font-size: 10px; opacity: 0.7; margin-top: 2px; }
+  .hm-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .hm-swatch { display: inline-flex; align-items: center; gap: 5px; }
+  .hm-dot { width: 10px; height: 10px; display: inline-block; border: 1px solid rgba(0, 0, 0, 0.12); }
+
+  /* Institutional tables */
+  table.data-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    border-bottom: 1.5px solid var(--imf-navy);
+  }
+  table.data-tbl thead th {
+    background: var(--imf-navy);
+    color: #FFFFFF;
+    text-align: right;
+    padding: 8px 10px;
+    font-weight: 600;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  table.data-tbl thead th.left, table.data-tbl tbody td.left { text-align: left; }
+  table.data-tbl tbody td {
+    padding: 7.5px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--rule-light);
+    white-space: nowrap;
+  }
+  table.data-tbl tbody tr { cursor: pointer; }
+  table.data-tbl tbody tr:hover { background: var(--tint); }
+  table.data-tbl tbody tr.selected { background: #EBF3FA; }
+
+  /* Watchlist notes & calm-week empty row */
+  .tbl-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .tbl-note { margin-top: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .tbl-note strong { color: var(--ink-soft); font-weight: 600; }
+  table.data-tbl tbody td.empty-row { text-align: left; color: var(--muted); padding: 14px 10px; cursor: default; }
+  table.data-tbl tbody tr.empty-tr:hover { background: transparent; }
+  .flag-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+
+  /* Forward curve table styling */
+  .code-muted {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 400;
+    margin-left: 7px;
+  }
+  .settle-cell { position: relative; min-width: 110px; }
+  .settle-bar {
+    position: absolute;
+    right: 6px;
+    top: 4px;
+    bottom: 4px;
+    background: #E6EEF6;
+    z-index: 0;
+    border-radius: 1px;
+  }
+  table.data-tbl tbody tr.selected .settle-bar { background: #CFE0F2; }
+  .settle-val { position: relative; z-index: 1; font-weight: 600; color: var(--ink); }
+
+  /* Contract detail header */
+  .detail-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid var(--imf-navy);
+  }
+  .back-link {
+    border: none;
+    background: transparent;
+    color: var(--imf-blue);
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    padding: 0;
+    margin-bottom: 6px;
+    display: inline-block;
+  }
+  .back-link:hover { text-decoration: underline; }
+  .detail-title h2 { font-size: 20px; font-weight: 600; color: var(--imf-navy); }
+  .detail-sub {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-top: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+  }
+  .detail-kpis { display: flex; flex-wrap: wrap; gap: 24px; }
+  .dk { display: flex; flex-direction: column; }
+  .dk .k-lbl { font-size: 11px; color: var(--muted); }
+  .dk .k-val { font-size: 16px; font-weight: 600; color: var(--ink); margin-top: 1px; }
+
+  /* Gauges */
+  .pillar-title { font-size: 15px; font-weight: 600; color: var(--imf-navy); margin-bottom: 14px; }
+  .gauge-block {
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--rule-light);
+  }
+  .gauge-block:last-of-type { border-bottom: none; margin-bottom: 8px; padding-bottom: 4px; }
+  .gauge-meta h4 { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .gauge-meta p { font-size: 11.5px; color: var(--muted); margin-top: 2px; max-width: 500px; }
+  .gauge-wrap { position: relative; height: 168px; width: 100%; }
+  .gauge-wrap.thin { opacity: 0.38; }
+  .gauge-anchors {
+    display: flex;
+    justify-content: space-between;
+    max-width: 260px;
+    margin: -18px auto 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .anchor-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    border-top: 1px solid var(--rule);
+    padding-top: 12px;
+    margin-top: 8px;
+  }
+  .anchor-item .a-lbl { font-size: 11px; color: var(--muted); }
+  .anchor-item .a-val { font-size: 15px; font-weight: 600; color: var(--imf-navy); margin-top: 2px; }
+
+  /* Toolbars (Trends & Peer Explorer) */
+  .cohort-bar {
+    border-top: 2px solid var(--imf-navy);
+    border-bottom: 1px solid var(--rule);
+    background: var(--tint);
+    padding: 13px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .cohort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+  .cohort-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .cohort-lbl { font-size: 11.5px; font-weight: 600; color: var(--imf-navy); margin-right: 4px; }
+  .chk-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+
+  .peer-lens-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--rule-light);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  .peer-lens-bar strong { color: var(--imf-navy); }
+
+  /* Trend summary callout strip (Current, High, Low) */
+  .trend-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 10px;
+    padding: 9px 12px;
+    background: var(--tint);
+    border-top: 1px solid var(--rule-light);
+    border-bottom: 1px solid var(--rule-light);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  .trend-stat { display: inline-flex; align-items: center; gap: 6px; }
+  .trend-stat strong { color: var(--ink); font-weight: 600; }
+
+  .axis-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .axis-bar label { font-size: 11.5px; color: var(--muted); }
+
+  .chart-box-wide { height: 340px; width: 100%; }
+  .trend-box      { height: 340px; width: 100%; }
+  .timeline-box   { height: 220px; width: 100%; }
+  .scatter-box    { height: 420px; width: 100%; }
+  .rank-box       { height: 420px; width: 100%; }
+
+  /* Footer */
+  .doc-footer {
+    margin-top: 28px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .doc-footer p { margin-bottom: 3px; }
+  .doc-footer strong { color: var(--ink-soft); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="mast-top">
+      <div class="mast-title">
+        <h1>ASX electricity futures: liquidity and microstructure monitor</h1>
+        <div class="mast-subtitle">Order-book immediacy demand, supply resilience, and positioning across the National Electricity Market</div>
+      </div>
+      <div id="metaLine" class="mast-meta">Loading data...</div>
+    </div>
+
+    <div class="mast-bar">
+      <nav class="nav-tabs" id="navTabs">
+        <button class="nav-tab active" data-view="radar">Market overview</button>
+        <button class="nav-tab" data-view="drilldown">Contract detail</button>
+        <button class="nav-tab" data-view="trends">Trends</button>
+        <button class="nav-tab" data-view="peers">Peer explorer</button>
+      </nav>
+      <div class="controls" id="drillControls">
+        <div class="ctrl-group"><label for="selState">State</label><select id="selState"></select></div>
+        <div class="ctrl-group"><label for="selGroup">Product</label><select id="selGroup"></select></div>
+        <div class="ctrl-group"><label for="selCode">Contract</label><select id="selCode"></select></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ========================================================= -->
+  <!-- TAB 1: MARKET OVERVIEW                                    -->
+  <!-- ========================================================= -->
+  <div id="viewRadar" class="view active">
+
+    <section class="summary-band">
+      <div class="summary-col">
+        <h3>Microstructure regimes (active contracts)</h3>
+        <div id="ctxRegime" class="kv-list"></div>
+      </div>
+      <div class="summary-col">
+        <h3>Front-quarter inter-state basis ($/MWh)</h3>
+        <div id="ctxBasis" class="kv-list"></div>
+      </div>
+      <div class="summary-col">
+        <h3>Front-quarter cap-to-base ratio</h3>
+        <div id="ctxCapBase" class="kv-list"></div>
+      </div>
+      <div class="summary-col">
+        <h3>Five-day NEM turnover and venue mix</h3>
+        <div id="ctxVenue" class="kv-list"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-bar">
+        <span class="section-bar-label">Display metric for Figures 1 and 2</span>
+        <div class="bar-right">
+          <div class="btn-group" id="hmMetricPills">
+            <button class="flt-btn active" data-hm="regime">Regime diagnostic</button>
+            <button class="flt-btn" data-hm="stress">Liquidity stress (0–10)</button>
+            <button class="flt-btn" data-hm="activity">Activity intensity (0–10)</button>
+            <button class="flt-btn" data-hm="chg_5d_pct">Five-day price change (%)</button>
+            <button class="flt-btn" data-hm="offscreen_pct">Off-screen share (%)</button>
+            <button class="flt-btn" data-hm="doi_5d">Five-day ΔOI (MW)</button>
+          </div>
+          <button type="button" id="hmMethodBtn" class="method-trigger" aria-expanded="false">Definitions</button>
+        </div>
+        <div id="hmMethodPop" class="method-pop" role="dialog" aria-label="Metric definitions">
+          <div class="method-pop-head">
+            <h4 id="hmMethodTitle">Definitions</h4>
+            <button type="button" id="hmMethodClose" class="method-close">Close</button>
+          </div>
+          <p id="hmMethodIntro" class="method-intro"></p>
+          <table class="method-table"><tbody id="hmMethodRows"></tbody></table>
+          <div id="hmMethodFoot" class="method-foot"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="fig-head">
+            <div>
+              <div class="fig-title">Figure 1. Base quarters by state and tenor</div>
+              <div class="fig-sub">Front four quarterly strips; click any tile to open contract detail</div>
+            </div>
+          </div>
+          <div id="hmBase"></div>
+          <div id="hmLegendBase" class="hm-legend"></div>
+        </div>
+
+        <div>
+          <div class="fig-head">
+            <div>
+              <div class="fig-title">Figure 2. $300 caps by state and tenor</div>
+              <div class="fig-sub">Front four quarterly strips; click any tile to open contract detail</div>
+            </div>
+          </div>
+          <div id="hmCaps"></div>
+          <div id="hmLegendCaps" class="hm-legend"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="fig-head">
+        <div>
+          <div class="fig-title">Table 1. Notable moves and watchlist flags</div>
+          <div id="wlSub" class="fig-sub">Active contracts across quarterly and annual strips breaching five-day thresholds; click any row to inspect</div>
+        </div>
+        <span id="wlCount" class="tbl-count"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-tbl">
+          <thead>
+            <tr>
+              <th class="left">Contract</th>
+              <th class="left">Market and strip</th>
+              <th class="left">Flagged for</th>
+              <th>Settle ($/MWh)</th>
+              <th>5-day change</th>
+              <th>Stress (0–10)</th>
+              <th>Off-screen</th>
+              <th>5-day ΔOI (MW)</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody"></tbody>
+        </table>
+      </div>
+      <div class="tbl-note">
+        <strong>Thresholds:</strong> Lists contracts across quarterly and annual strips meeting at least one five-day criterion: acute liquidity stress (or stress score of 7.5 or higher on non-thin contracts), settlement move of 5% or more, open interest change of 50 MW or more, or off-screen share of 50% or more on at least 5 GWh of total volume.
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- TAB 2: CONTRACT DETAIL                                    -->
+  <!-- ========================================================= -->
+  <div id="viewDrilldown" class="view">
+    <div id="warnBanner" class="notice"></div>
+
+    <div class="detail-head">
+      <div>
+        <button id="btnBackRadar" class="back-link">← Return to market overview</button>
+        <div class="detail-title">
+          <h2 id="heroCode">—</h2>
+          <div id="heroSub" class="detail-sub"></div>
+        </div>
+      </div>
+      <div class="detail-kpis">
+        <div class="dk"><span class="k-lbl">Settle ($/MWh)</span><span id="hkSettle" class="k-val">—</span></div>
+        <div class="dk"><span class="k-lbl">Five-day change</span><span id="hkChg" class="k-val">—</span></div>
+        <div class="dk"><span class="k-lbl">Open interest (MW)</span><span id="hkOI" class="k-val">—</span></div>
+        <div class="dk"><span class="k-lbl">Five-day ΔOI (MW)</span><span id="hkDOI" class="k-val">—</span></div>
+        <div class="dk"><span class="k-lbl">Five-day volume (MW)</span><span id="hkVolMW" class="k-val">—</span></div>
+      </div>
+    </div>
+
+    <div class="grid-2-divided">
+      <div class="panel">
+        <div class="pillar-title">Immediacy demand (flow and trading activity)</div>
+        <div class="gauge-block">
+          <div class="gauge-meta">
+            <h4>Activity intensity</h4>
+            <p>Composite score (0–10) of active 5-minute buckets and on-screen MWh over 5 trading days relative to the trailing 3-month tenor baseline.</p>
+          </div>
+          <div id="gActivity" class="gauge-wrap"></div>
+          <div class="gauge-anchors"><span>Low activity</span><span>High activity</span></div>
+        </div>
+        <div class="gauge-block">
+          <div class="gauge-meta">
+            <h4>Order flow skew</h4>
+            <p>Directional score (0–10) of buyer- versus seller-initiated MWh over 5 trading days compared with the trailing year (quote-signed trades).</p>
+          </div>
+          <div id="gFlow" class="gauge-wrap"></div>
+          <div class="gauge-anchors"><span>Extreme selling</span><span>Extreme buying</span></div>
+        </div>
+        <div class="anchor-grid">
+          <div class="anchor-item"><div class="a-lbl">On-screen share (5d)</div><div id="aOnScreen" class="a-val">—</div></div>
+          <div class="anchor-item"><div class="a-lbl">Median trade wait</div><div id="aWait" class="a-val">—</div></div>
+          <div class="anchor-item"><div class="a-lbl">Total volume (5d)</div><div id="aVol" class="a-val">—</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="pillar-title">Immediacy supply and book stress</div>
+        <div class="gauge-block">
+          <div class="gauge-meta">
+            <h4>Liquidity stress</h4>
+            <p>Composite score (0–10) of time-weighted percentage spread and inverse best-quote depth over 5 trading days relative to the trailing 3 months.</p>
+          </div>
+          <div id="gStress" class="gauge-wrap"></div>
+          <div class="gauge-anchors"><span>Tight and deep</span><span>Acute stress</span></div>
+        </div>
+        <div class="gauge-block">
+          <div class="gauge-meta">
+            <h4>Repricing velocity</h4>
+            <p>Composite score (0–10) of 5-minute quote update frequency and realised 5-minute midpoint volatility over 5 days relative to the trailing year.</p>
+          </div>
+          <div id="gVelocity" class="gauge-wrap"></div>
+          <div class="gauge-anchors"><span>Calm book</span><span>Rapid repricing</span></div>
+        </div>
+        <div class="anchor-grid">
+          <div class="anchor-item"><div class="a-lbl">Two-sided presence</div><div id="aPresence" class="a-val">—</div></div>
+          <div class="anchor-item"><div class="a-lbl">Quoted spread ($/MWh)</div><div id="aSpread" class="a-val">—</div></div>
+          <div class="anchor-item"><div class="a-lbl">Best-quote depth</div><div id="aDepth" class="a-val">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <section class="section">
+      <div class="fig-head">
+        <div>
+          <div class="fig-title">Figure 3. Sixty-day contract trajectory</div>
+          <div class="fig-sub">Daily settlement, open interest, spreads, trades, and 0–10 indicator scores</div>
+        </div>
+        <div class="btn-group" id="histModePills">
+          <button class="flt-btn flt-btn-sm active" data-hmode="price_oi">Settle and OI</button>
+          <button class="flt-btn flt-btn-sm" data-hmode="spread_trades">Spread and trades</button>
+          <button class="flt-btn flt-btn-sm" data-hmode="scores">Indicator scores (0–10)</button>
+        </div>
+      </div>
+      <div id="cHistory" class="chart-box-wide"></div>
+    </section>
+
+    <section class="section" style="margin-bottom:0;">
+      <div class="fig-head">
+        <div>
+          <div id="curveTitle" class="fig-title">Table 2. Forward curve</div>
+          <div class="fig-sub">Chronological delivery strips for the selected state and product; shaded bars show relative settlement levels across the curve. Click any row to inspect.</div>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-tbl">
+          <thead>
+            <tr>
+              <th class="left">Delivery</th>
+              <th>Settle ($/MWh)</th>
+              <th>5-day change</th>
+              <th>Spread ($/MWh)</th>
+              <th>Two-sided</th>
+              <th>5-day volume (MW)</th>
+              <th>OI (MW)</th>
+              <th>5-day ΔOI (MW)</th>
+            </tr>
+          </thead>
+          <tbody id="curveBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- TAB 3: TRENDS (FIXED-RULER PHYSICAL METRICS + TIMELINE)   -->
+  <!-- ========================================================= -->
+  <div id="viewTrends" class="view">
+    <section class="cohort-bar">
+      <div class="cohort-row">
+        <div class="cohort-group">
+          <span class="cohort-lbl">Window</span>
+          <div class="btn-group" id="trWindowPills">
+            <button class="flt-btn flt-btn-sm" data-win="22">1M</button>
+            <button class="flt-btn flt-btn-sm active" data-win="63">3M</button>
+            <button class="flt-btn flt-btn-sm" data-win="126">6M</button>
+            <button class="flt-btn flt-btn-sm" data-win="all">All</button>
+          </div>
+        </div>
+        <div class="cohort-group">
+          <span class="cohort-lbl">Product</span>
+          <div class="btn-group" id="trProdPills">
+            <button class="flt-btn flt-btn-sm active" data-prod="base">Base quarters</button>
+            <button class="flt-btn flt-btn-sm" data-prod="cap">$300 caps</button>
+          </div>
+        </div>
+        <div class="cohort-group">
+          <span class="cohort-lbl">Rolling strip</span>
+          <div class="btn-group" id="trAheadPills">
+            <button class="flt-btn flt-btn-sm active" data-ahead="1">Q+1 (front)</button>
+            <button class="flt-btn flt-btn-sm" data-ahead="2">Q+2</button>
+          </div>
+        </div>
+        <div class="cohort-group">
+          <span class="cohort-lbl">Smoothing</span>
+          <div class="btn-group" id="trSmoothPills">
+            <button class="flt-btn flt-btn-sm active" data-sm="5">5-day</button>
+            <button class="flt-btn flt-btn-sm" data-sm="20">20-day</button>
+          </div>
+        </div>
+        <div class="cohort-group" style="margin-left:auto;">
+          <span class="cohort-lbl">Metric</span>
+          <select id="selTrendMetric" class="inline-select">
+            <option value="spread">Quoted spread ($/MWh)</option>
+            <option value="spread_pct">Quoted spread (% of mid)</option>
+            <option value="depth">Best-quote depth (MW)</option>
+            <option value="two_sided">Two-sided presence (%)</option>
+            <option value="vol_mw">Daily cleared volume (MW/day)</option>
+            <option value="offscreen_pct">Off-screen share (%)</option>
+            <option value="oi">Open interest (MW)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="fig-head">
+        <div>
+          <div id="trContTitle" class="fig-title">Figure 4. Cross-state rolling strip trend</div>
+          <div id="trContSub" class="fig-sub">Fixed-unit physical series across contract rolls; dashed line shows the NEM-wide period average</div>
+        </div>
+      </div>
+      <div id="cTrendCont" class="trend-box"></div>
+      <div id="trContStats" class="trend-strip"></div>
+    </section>
+
+    <section class="section" style="margin-bottom:0;">
+      <div class="fig-head">
+        <div>
+          <div id="trHeatTitle" class="fig-title">Figure 5. Full-history liquidity stress timeline</div>
+          <div class="fig-sub">Fixed full-sample percentile of five-day percentage spread and inverse best-quote depth; avoids rolling-window drift across seasons. Hover any slice for exact values.</div>
+        </div>
+      </div>
+      <div id="cTrendHeat" class="timeline-box"></div>
+      <div id="trHeatLegend" class="hm-legend"></div>
+    </section>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- TAB 4: PEER EXPLORER (PARSIMONIOUS CROSS-MARKET VIEW)     -->
+  <!-- ========================================================= -->
+  <div id="viewPeers" class="view">
+    <section class="cohort-bar">
+      <div class="cohort-row">
+        <div class="cohort-group">
+          <span class="cohort-lbl">States</span>
+          <div class="btn-group" id="peerStates">
+            <button class="flt-btn flt-btn-sm active" data-st="NSW">NSW</button>
+            <button class="flt-btn flt-btn-sm active" data-st="QLD">QLD</button>
+            <button class="flt-btn flt-btn-sm active" data-st="VIC">VIC</button>
+            <button class="flt-btn flt-btn-sm active" data-st="SA">SA</button>
+          </div>
+        </div>
+        <div class="cohort-group">
+          <span class="cohort-lbl">Tenors</span>
+          <div class="btn-group" id="peerTenors">
+            <button class="flt-btn flt-btn-sm active" data-tn="1">Q+1</button>
+            <button class="flt-btn flt-btn-sm active" data-tn="2">Q+2</button>
+            <button class="flt-btn flt-btn-sm active" data-tn="3">Q+3</button>
+            <button class="flt-btn flt-btn-sm active" data-tn="4">Q+4</button>
+            <button class="flt-btn flt-btn-sm" data-tn="other">Other strips</button>
+          </div>
+        </div>
+        <div class="cohort-group">
+          <label class="chk-lbl"><input type="checkbox" id="chkHideThin" checked> Hide thin contracts</label>
+        </div>
+      </div>
+
+      <div class="cohort-row">
+        <div class="cohort-group">
+          <span class="cohort-lbl">Products</span>
+          <div class="btn-group" id="peerGroups"></div>
+        </div>
+        <div class="cohort-group" style="margin-left:auto;">
+          <span class="cohort-lbl">Focus contract</span>
+          <select id="peerFocus" class="inline-select"></select>
+        </div>
+      </div>
+    </section>
+
+    <div class="peer-lens-bar">
+      <div class="cohort-group">
+        <span class="cohort-lbl">Comparison lens</span>
+        <div class="btn-group" id="peerPresetPills">
+          <button class="flt-btn flt-btn-sm active" data-preset="demand_stress">Demand vs stress</button>
+          <button class="flt-btn flt-btn-sm" data-preset="price_oi">Price vs positioning</button>
+          <button class="flt-btn flt-btn-sm" data-preset="spread_off">Spread vs off-screen</button>
+        </div>
+      </div>
+      <div id="peerSummary"></div>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <div class="fig-head">
+          <div>
+            <div class="fig-title">Figure 6. Cross-market positioning map</div>
+            <div class="fig-sub">Coloured by state, sized by open interest; click any point to open contract detail</div>
+          </div>
+          <div class="axis-bar">
+            <label for="selScatterX">X</label>
+            <select id="selScatterX" class="inline-select"></select>
+            <label for="selScatterY">Y</label>
+            <select id="selScatterY" class="inline-select"></select>
+          </div>
+        </div>
+        <div id="cScatter" class="scatter-box"></div>
+      </div>
+
+      <div>
+        <div class="fig-head">
+          <div>
+            <div class="fig-title">Figure 7. Cohort ranking</div>
+            <div class="fig-sub">Focus contract highlighted in dark navy; click any bar to open contract detail</div>
+          </div>
+          <div class="axis-bar">
+            <label for="selRankMetric">Rank by</label>
+            <select id="selRankMetric" class="inline-select"></select>
+          </div>
+        </div>
+        <div id="cRank" class="rank-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="doc-footer">
+    <p><strong>Sources:</strong> ASX Energy intraday ticker, tradelog, and end-of-day settlement files; author's calculations.</p>
+    <p id="qaFooter"></p>
+  </footer>
+</main>
+
+<script>/*__DASHBOARD_DATA__*/</script>
+<script>
+(function () {
+  const DATA = window.ASX_DATA;
+  if (!DATA || !DATA.contracts || !DATA.contracts.length) {
+    document.getElementById("metaLine").textContent = "No contract data found in payload.";
+    return;
+  }
+
+  const contracts = DATA.contracts.map(c => {
+    const k = c.kpis;
+    const offMwh = (k.block_mwh_5d || 0) + (k.efp_mwh_5d || 0);
+    const totMwh = (k.mwh_5d || 0) + offMwh;
+    const offPct = totMwh > 0 ? (100 * offMwh / totMwh) : null;
+    return { ...c, off_mwh_5d: offMwh, tot_mwh_5d: totMwh, offscreen_pct: offPct };
+  });
+  const byCode = Object.fromEntries(contracts.map(c => [c.code, c]));
+
+  const isQuarter = (c) => ["Q1", "Q2", "Q3", "Q4"].includes(String(c.period || "").toUpperCase())
+                           || /quarter/i.test(c.group || "");
+  const isBaseQ   = (c) => isQuarter(c) && /base/i.test(c.group || "") && !/cap|peak/i.test(c.group || "");
+  const isCapQ    = (c) => isQuarter(c) && /cap/i.test(c.group || "");
+
+  const defaultCode = (contracts.find(c => c.state === "NSW" && isBaseQ(c) && c.ahead === 1) || contracts[0]).code;
+
+  let activeView     = "radar";
+  let activeHmMetric = "regime";
+  let selectedCode   = defaultCode;
+  let activeHistMode = "price_oi";
+
+  const trendState = {
+    win: "63",
+    prod: "base",
+    ahead: "1",
+    smooth: 5,
+    metric: "spread",
+  };
+
+  const allGroups = [...new Set(contracts.map(c => c.group).filter(Boolean))].sort();
+  const defaultGroups = allGroups.filter(g => /base|cap/i.test(g) && /quarter/i.test(g));
+  const peerState = {
+    states: new Set(["NSW", "QLD", "VIC", "SA"]),
+    tenors: new Set(["1", "2", "3", "4"]),
+    groups: new Set(defaultGroups.length ? defaultGroups : allGroups),
+    hideThin: true,
+    focusCode: defaultCode,
+    preset: "demand_stress",
+    xKey: "activity",
+    yKey: "stress",
+    rankKey: "stress",
+  };
+
+  let drillCharts = null;
+  let trendCharts = null;
+  let peerCharts  = null;
+
+  function ensureDrillCharts() {
+    if (drillCharts) return;
+    drillCharts = {
+      gActivity: echarts.init(document.getElementById("gActivity")),
+      gFlow:     echarts.init(document.getElementById("gFlow")),
+      gStress:   echarts.init(document.getElementById("gStress")),
+      gVelocity: echarts.init(document.getElementById("gVelocity")),
+      cHistory:  echarts.init(document.getElementById("cHistory")),
+    };
+  }
+  function ensureTrendCharts() {
+    if (trendCharts) return;
+    trendCharts = {
+      cCont: echarts.init(document.getElementById("cTrendCont")),
+      cHeat: echarts.init(document.getElementById("cTrendHeat")),
+    };
+  }
+  function ensurePeerCharts() {
+    if (peerCharts) return;
+    peerCharts = {
+      cScatter: echarts.init(document.getElementById("cScatter")),
+      cRank:    echarts.init(document.getElementById("cRank")),
+    };
+    peerCharts.cScatter.on("click", (p) => { if (p && p.data && p.data.code) setView("drilldown", p.data.code); });
+    peerCharts.cRank.on("click",    (p) => { if (p && p.data && p.data.code) setView("drilldown", p.data.code); });
+  }
+
+  window.addEventListener("resize", () => {
+    if (drillCharts && activeView === "drilldown") Object.values(drillCharts).forEach(ch => ch.resize());
+    if (trendCharts && activeView === "trends")    Object.values(trendCharts).forEach(ch => ch.resize());
+    if (peerCharts  && activeView === "peers")     Object.values(peerCharts).forEach(ch => ch.resize());
+  });
+
+  // Formatters
+  const fmt = (v, d = 1) => (v == null || Number.isNaN(v)) ? "—" : Number(v).toLocaleString("en-AU", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmtInt = (v) => (v == null || Number.isNaN(v)) ? "—" : Math.round(v).toLocaleString("en-AU");
+  const fmtSign = (v, d = 2, prefix = "") => {
+    if (v == null || Number.isNaN(v)) return "—";
+    return (v > 0 ? "+" : v < 0 ? "−" : "") + prefix + Math.abs(v).toLocaleString("en-AU", { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const fmtWait = (mins) => {
+    if (mins == null || Number.isNaN(mins)) return "—";
+    if (mins < 60) return `${Math.round(mins)} min`;
+    const hrs = mins / 60;
+    return hrs < 6 ? `${hrs.toFixed(1)} h` : `${(hrs / 6).toFixed(1)} d`;
+  };
+  const statusHTML = (tone, label) => `<span class="status-tag"><span class="sq ${tone}"></span>${label}</span>`;
+
+  const PER_ORD = { Q1: 1, Q2: 2, Q3: 3, Q4: 4, Fin: 5, Cal: 6 };
+  const deliveryLabel = (c) => (c.period && c.year) ? `${c.period} ${c.year}` : (c.tenor || c.code);
+  const deliverySort = (a, b) =>
+    ((a.year || 9999) - (b.year || 9999)) ||
+    ((PER_ORD[a.period] || 9) - (PER_ORD[b.period] || 9)) ||
+    ((a.ahead ?? 99) - (b.ahead ?? 99)) ||
+    a.code.localeCompare(b.code);
+
+  const STATE_COLORS = { NSW: "#003366", QLD: "#0F766E", VIC: "#C78D20", SA: "#B83A2D" };
+
+  // Masthead & concise notes footer
+  document.getElementById("metaLine").innerHTML =
+    `<span>As of <strong>${DATA.meta.as_of}</strong></span>` +
+    `<span>Active contracts: <strong>${DATA.meta.n_contracts}</strong></span>` +
+    `<span>Compiled ${DATA.meta.built_at}</span>`;
+
+  const qa = DATA.meta.qa || {};
+  const noteParts = [
+    `Short-term 0 to 10 dials are non-parametric percentile ranks within each state, product, and tenor, dimmed below ${DATA.meta.thin_threshold} five-day on-screen trades`
+  ];
+  if (qa.issues) noteParts.push(`latest session QA flag (${qa.date || DATA.meta.as_of}): ${qa.issues}`);
+  document.getElementById("qaFooter").innerHTML = `<strong>Notes:</strong> ${noteParts.join("; ")}.`;
+
+  // ==============================================================
+  // NAVIGATION (masthead contract controls ONLY on Tab 2)
+  // ==============================================================
+  const drillControls = document.getElementById("drillControls");
+
+  function setView(viewName, code) {
+    if (code && byCode[code]) {
+      selectedCode = code;
+      peerState.focusCode = code;
+      syncSelects(selectedCode);
+    }
+    activeView = viewName;
+    document.getElementById("viewRadar").classList.toggle("active", viewName === "radar");
+    document.getElementById("viewDrilldown").classList.toggle("active", viewName === "drilldown");
+    document.getElementById("viewTrends").classList.toggle("active", viewName === "trends");
+    document.getElementById("viewPeers").classList.toggle("active", viewName === "peers");
+    drillControls.classList.toggle("visible", viewName === "drilldown");
+    document.querySelectorAll("#navTabs .nav-tab").forEach(b => b.classList.toggle("active", b.dataset.view === viewName));
+
+    if (viewName === "drilldown") {
+      requestAnimationFrame(() => {
+        ensureDrillCharts();
+        renderDrilldown();
+        Object.values(drillCharts).forEach(ch => ch.resize());
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (viewName === "trends") {
+      requestAnimationFrame(() => {
+        ensureTrendCharts();
+        renderTrendsTab();
+        Object.values(trendCharts).forEach(ch => ch.resize());
+      });
+    } else if (viewName === "peers") {
+      requestAnimationFrame(() => {
+        ensurePeerCharts();
+        renderPeersTab();
+        Object.values(peerCharts).forEach(ch => ch.resize());
+      });
+    }
+  }
+
+  document.getElementById("navTabs").addEventListener("click", (e) => {
+    if (e.target.dataset.view) setView(e.target.dataset.view);
+  });
+  document.getElementById("btnBackRadar").addEventListener("click", () => setView("radar"));
+
+  // ==============================================================
+  // TAB 1: MARKET OVERVIEW
+  // ==============================================================
+  function renderContextStrip() {
+    const order = [
+      { key: "danger", label: "Acute liquidity stress" },
+      { key: "info",   label: "Active price discovery" },
+      { key: "warn",   label: "Consensus repricing" },
+      { key: "ok",     label: "Normal / balanced" },
+      { key: "muted",  label: "Thin / low activity" },
+    ];
+    const counts = Object.fromEntries(order.map(o => [o.key, 0]));
+    contracts.forEach(c => { counts[c.regime.tone] = (counts[c.regime.tone] || 0) + 1; });
+    document.getElementById("ctxRegime").innerHTML = order
+      .map(o => `<div class="kv-row"><span class="k">${statusHTML(o.key, o.label)}</span><span class="v">${counts[o.key]}</span></div>`)
+      .join("");
+
+    const q1Base = {};
+    ["NSW", "QLD", "VIC", "SA"].forEach(st => {
+      q1Base[st] = contracts.find(c => c.state === st && isBaseQ(c) && c.ahead === 1);
+    });
+    const pairs = [["NSW", "VIC"], ["NSW", "QLD"], ["SA", "VIC"]];
+    document.getElementById("ctxBasis").innerHTML = pairs.map(([a, b]) => {
+      const ca = q1Base[a], cb = q1Base[b];
+      if (!ca || !cb || ca.kpis.settle == null || cb.kpis.settle == null) {
+        return `<div class="kv-row"><span class="k">${a} minus ${b}</span><span class="v">—</span></div>`;
+      }
+      const sp = ca.kpis.settle - cb.kpis.settle;
+      const dsp = (ca.kpis.chg_5d != null && cb.kpis.chg_5d != null) ? (ca.kpis.chg_5d - cb.kpis.chg_5d) : null;
+      const dCls = dsp > 0 ? "pos" : dsp < 0 ? "neg" : "";
+      return `<div class="kv-row">
+        <span class="k">${a} minus ${b}</span>
+        <span><span class="v">${fmtSign(sp, 2, "$")}</span><span class="sub-v ${dCls}">${dsp == null ? "" : `5d ${fmtSign(dsp, 2)}`}</span></span>
+      </div>`;
+    }).join("");
+
+    document.getElementById("ctxCapBase").innerHTML = ["NSW", "QLD", "VIC", "SA"].map(st => {
+      const b = q1Base[st];
+      const cap = contracts.find(c => c.state === st && isCapQ(c) && c.ahead === 1);
+      if (!b || !cap || !b.kpis.settle || cap.kpis.settle == null) {
+        return `<div class="kv-row"><span class="k">${st} Q+1</span><span class="v">—</span></div>`;
+      }
+      const ratio = 100 * cap.kpis.settle / b.kpis.settle;
+      return `<div class="kv-row">
+        <span class="k">${st} Q+1</span>
+        <span><span class="v">${fmt(ratio, 1)}%</span><span class="sub-v">($${fmt(cap.kpis.settle, 2)})</span></span>
+      </div>`;
+    }).join("");
+
+    let onMwh = 0, offMwh = 0, netDOI = 0;
+    contracts.forEach(c => {
+      onMwh  += (c.kpis.mwh_5d || 0);
+      offMwh += (c.off_mwh_5d || 0);
+      if (isQuarter(c)) netDOI += (c.kpis.doi_5d || 0);
+    });
+    const totGWh = (onMwh + offMwh) / 1000;
+    const offPct = (onMwh + offMwh) > 0 ? 100 * offMwh / (onMwh + offMwh) : null;
+    const doiCls = netDOI > 0 ? "pos" : netDOI < 0 ? "neg" : "";
+    document.getElementById("ctxVenue").innerHTML = `
+      <div class="kv-row"><span class="k">Total cleared volume</span><span class="v">${fmt(totGWh, 0)} GWh</span></div>
+      <div class="kv-row"><span class="k">Off-screen (block and EFP)</span><span><span class="v">${offPct == null ? "—" : fmt(offPct, 1) + "%"}</span><span class="sub-v">(${fmt(offMwh / 1000, 0)} GWh)</span></span></div>
+      <div class="kv-row"><span class="k">Quarterly net ΔOI</span><span class="v ${doiCls}">${fmtSign(netDOI, 0)} MW</span></div>
+    `;
+  }
+
+  function cellStyle(c, metric) {
+    const k = c.kpis, s = c.scores;
+    if (metric === "regime") {
+      const map = {
+        danger: { bg: "#F2D7D5", fg: "#78231B", tag: "Stress" },
+        info:   { bg: "#D6E6F4", fg: "#003B71", tag: "Discovery" },
+        warn:   { bg: "#F5E9CC", fg: "#755110", tag: "Repricing" },
+        ok:     { bg: "#DCECE7", fg: "#125249", tag: "Normal" },
+        muted:  { bg: "#F1F3F6", fg: "#64748B", tag: "Thin" },
+      };
+      const st = map[c.regime.tone] || map.muted;
+      const pxPart = k.settle == null ? "—" : `$${fmt(k.settle, 2)}`;
+      const chgPart = k.chg_5d_pct == null ? "" : ` (${fmtSign(k.chg_5d_pct, 1)}%)`;
+      return { bg: st.bg, fg: st.fg, main: st.tag, sub: pxPart + chgPart };
+    }
+    if (metric === "stress") {
+      const v = s.stress;
+      const bg = (v == null || c.is_thin) ? "#F1F3F6" : v >= 8 ? "#C85A4E" : v >= 6.5 ? "#E6B098" : v >= 4.5 ? "#F2E2B8" : "#D9EAE3";
+      const fg = (v == null || c.is_thin) ? "#64748B" : v >= 8 ? "#FFFFFF" : "#1A2433";
+      return { bg, fg, main: v == null ? "—" : fmt(v, 1), sub: k.spread_tw_5d == null ? "—" : `$${fmt(k.spread_tw_5d, 2)} / ${fmt(k.depth_tw_5d, 0)} MW` };
+    }
+    if (metric === "activity") {
+      const v = s.activity;
+      const bg = (v == null || c.is_thin) ? "#F1F3F6" : v >= 8 ? "#004B87" : v >= 6.5 ? "#6B9EC8" : v >= 4 ? "#CFE0EE" : "#E8EEF4";
+      const fg = (v == null || c.is_thin) ? "#64748B" : v >= 6.5 ? "#FFFFFF" : "#1A2433";
+      return { bg, fg, main: v == null ? "—" : fmt(v, 1), sub: `${fmtInt(k.trades_5d)} trd (${fmtWait(k.median_wait_min)})` };
+    }
+    if (metric === "chg_5d_pct") {
+      const v = k.chg_5d_pct;
+      const bg = v == null ? "#F1F3F6" : v >= 5 ? "#9AC8BE" : v >= 1.5 ? "#D9ECE7" : v <= -5 ? "#D99189" : v <= -1.5 ? "#F2DCDA" : "#F7F8FA";
+      const fg = v == null ? "#64748B" : "#1A2433";
+      return { bg, fg, main: v == null ? "—" : fmtSign(v, 1) + "%", sub: k.settle == null ? "—" : `$${fmt(k.settle, 2)} (${fmtSign(k.chg_5d, 2)})` };
+    }
+    if (metric === "offscreen_pct") {
+      const v = c.offscreen_pct;
+      const bg = v == null ? "#F1F3F6" : v >= 60 ? "#3B5B8A" : v >= 35 ? "#8EA8CC" : v >= 15 ? "#D6E2F0" : "#F7F8FA";
+      const fg = v == null ? "#64748B" : v >= 60 ? "#FFFFFF" : "#1A2433";
+      return { bg, fg, main: v == null ? "—" : `${Math.round(v)}%`, sub: `${fmt(c.off_mwh_5d / 1000, 1)} / ${fmt(c.tot_mwh_5d / 1000, 1)} GWh` };
+    }
+    const v = k.doi_5d;
+    const bg = v == null ? "#F1F3F6" : v >= 50 ? "#8EB4D9" : v > 5 ? "#DCE9F5" : v <= -50 ? "#DF9B94" : v < -5 ? "#F5E1DF" : "#F7F8FA";
+    const fg = v == null ? "#64748B" : "#1A2433";
+    return { bg, fg, main: v == null ? "—" : fmtSign(v, 0), sub: `OI ${fmtInt(k.open_interest)} MW` };
+  }
+
+  function buildHeatmap(containerId, legendId, filterFn) {
+    const states = ["NSW", "QLD", "VIC", "SA"];
+    const aheads = [1, 2, 3, 4];
+    const sub = contracts.filter(filterFn);
+
+    const colHdrs = aheads.map(a => {
+      const sample = sub.find(c => c.ahead === a);
+      return sample ? `Q+${a} <span style="font-weight:400;color:#6B7280;">(${sample.period || ""}${sample.year ? " " + String(sample.year).slice(-2) : ""})</span>` : `Q+${a}`;
+    });
+
+    let html = `<table class="hm-tbl"><thead><tr><th></th>${colHdrs.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>`;
+    states.forEach(st => {
+      html += `<tr><td class="hm-state">${st}</td>`;
+      aheads.forEach(a => {
+        const c = sub.find(x => x.state === st && x.ahead === a);
+        if (!c) { html += `<td class="hm-empty">—</td>`; return; }
+        const stObj = cellStyle(c, activeHmMetric);
+        html += `<td class="hm-cell" data-code="${c.code}" style="background:${stObj.bg};color:${stObj.fg};" title="${c.code}: ${c.regime.detail}">
+          <div class="hm-main">${stObj.main}</div>
+          <div class="hm-sub">${stObj.sub}</div>
+          <div class="hm-code">${c.code}</div>
+        </td>`;
+      });
+      html += `</tr>`;
+    });
+    html += `</tbody></table>`;
+
+    const el = document.getElementById(containerId);
+    el.innerHTML = html;
+    el.querySelectorAll("td.hm-cell").forEach(td => {
+      td.addEventListener("click", () => setView("drilldown", td.dataset.code));
+    });
+
+    const legMap = {
+      regime: [["#F2D7D5","Stress"],["#D6E6F4","Discovery"],["#F5E9CC","Repricing"],["#DCECE7","Normal"],["#F1F3F6","Thin"]],
+      stress: [["#D9EAE3","Tight (<4.5)"],["#F2E2B8","Watch (4.5–6.5)"],["#E6B098","Stressed (6.5–8)"],["#C85A4E","Acute (8+)"],["#F1F3F6","Thin / no baseline"]],
+      activity: [["#E8EEF4","Low"],["#CFE0EE","Normal"],["#6B9EC8","Elevated"],["#004B87","Extreme"],["#F1F3F6","Thin / no baseline"]],
+      chg_5d_pct: [["#D99189","−5% or less"],["#F2DCDA","−1.5% to −5%"],["#F7F8FA","Flat"],["#D9ECE7","+1.5% to +5%"],["#9AC8BE","+5% or more"]],
+      offscreen_pct: [["#F7F8FA","Under 15%"],["#D6E2F0","15% to 35%"],["#8EA8CC","35% to 60%"],["#3B5B8A","60% or more"]],
+      doi_5d: [["#DF9B94","Unwind ≤−50 MW"],["#F5E1DF","Mild unwind"],["#DCE9F5","Mild build"],["#8EB4D9","Build ≥+50 MW"]],
+    };
+    document.getElementById(legendId).innerHTML = (legMap[activeHmMetric] || [])
+      .map(([col, txt]) => `<span class="hm-swatch"><span class="hm-dot" style="background:${col};"></span>${txt}</span>`).join("");
+  }
+
+  function renderWatchlist() {
+    const MAX_ROWS = 15;
+    const flagged = [];
+
+    contracts.forEach(c => {
+      const k = c.kpis, s = c.scores;
+      const reasons = [];
+      let hasStress = false;
+      let severity = 0;
+
+      const stressHit = !c.is_thin && (c.regime.tone === "danger" || (s.stress != null && s.stress >= 7.5));
+      if (stressHit) {
+        hasStress = true;
+        reasons.push(c.regime.tone === "danger" ? `Acute stress (${fmt(s.stress, 1)})` : `Elevated stress (${fmt(s.stress, 1)})`);
+        severity += 4 + ((s.stress || 7.5) - 7.0);
+      }
+
+      const hasLife = (k.open_interest || 0) > 0 || (c.tot_mwh_5d || 0) > 0;
+      if (hasLife && k.chg_5d_pct != null && Math.abs(k.chg_5d_pct) >= 5.0) {
+        reasons.push(`Price ${fmtSign(k.chg_5d_pct, 1)}%`);
+        severity += Math.abs(k.chg_5d_pct) / 5.0;
+      }
+
+      if (k.doi_5d != null && Math.abs(k.doi_5d) >= 50.0) {
+        reasons.push(`OI ${fmtSign(k.doi_5d, 0)} MW`);
+        severity += Math.abs(k.doi_5d) / 50.0;
+      }
+
+      if (c.offscreen_pct != null && c.offscreen_pct >= 50.0 && c.tot_mwh_5d >= 5000) {
+        reasons.push(`Off-screen ${Math.round(c.offscreen_pct)}% (${fmt(c.off_mwh_5d / 1000, 1)} GWh)`);
+        severity += 1.5;
+      }
+
+      if (reasons.length) flagged.push({ c, reasons, hasStress, nFlags: reasons.length, severity });
+    });
+
+    flagged.sort((a, b) =>
+      (Number(b.hasStress) - Number(a.hasStress)) || (b.nFlags - a.nFlags) || (b.severity - a.severity)
+    );
+
+    const shown = flagged.slice(0, MAX_ROWS);
+    const countEl = document.getElementById("wlCount");
+    const subEl = document.getElementById("wlSub");
+
+    if (!flagged.length) {
+      countEl.textContent = "0 flagged contracts";
+      subEl.textContent = "Active contracts across quarterly and annual strips breaching five-day thresholds";
+      document.getElementById("lbBody").innerHTML =
+        `<tr class="empty-tr"><td class="empty-row" colspan="8">No active contracts breached watchlist thresholds over the last five trading days.</td></tr>`;
+      return;
+    }
+
+    countEl.textContent = flagged.length > MAX_ROWS
+      ? `Showing top ${MAX_ROWS} of ${flagged.length} flagged contracts`
+      : `${flagged.length} flagged ${flagged.length === 1 ? "contract" : "contracts"}`;
+    subEl.textContent = "Active contracts across quarterly and annual strips breaching five-day thresholds; click any row to inspect";
+
+    const tbody = document.getElementById("lbBody");
+    tbody.innerHTML = shown.map(({ c, reasons, hasStress }) => {
+      const k = c.kpis, s = c.scores;
+      const chgCls = k.chg_5d_pct > 0 ? "pos" : k.chg_5d_pct < 0 ? "neg" : "";
+      const doiCls = k.doi_5d > 0 ? "pos" : k.doi_5d < 0 ? "neg" : "";
+      const swatch = hasStress ? `<span class="sq danger"></span>` : `<span class="sq ${c.regime.tone}"></span>`;
+      const stripTxt = `${c.state || "—"} ${c.group || "—"}${c.tenor ? ", " + c.tenor : ""}`;
+      return `<tr data-code="${c.code}">
+        <td class="left"><strong>${c.code}</strong></td>
+        <td class="left">${stripTxt}</td>
+        <td class="left"><span class="flag-cell">${swatch}${reasons.join("; ")}</span></td>
+        <td>${k.settle == null ? "—" : "$" + fmt(k.settle, 2)}</td>
+        <td class="${chgCls}">${k.chg_5d_pct == null ? "—" : fmtSign(k.chg_5d_pct, 1) + "%"}</td>
+        <td>${(s.stress == null || c.is_thin) ? "—" : (hasStress ? "<strong>" + fmt(s.stress, 1) + "</strong>" : fmt(s.stress, 1))}</td>
+        <td>${c.offscreen_pct == null ? "—" : Math.round(c.offscreen_pct) + "%"}</td>
+        <td class="${doiCls}">${fmtSign(k.doi_5d, 0)}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", () => setView("drilldown", tr.dataset.code)));
+  }
+
+  function renderRadar() {
+    renderContextStrip();
+    buildHeatmap("hmBase", "hmLegendBase", isBaseQ);
+    buildHeatmap("hmCaps", "hmLegendCaps", isCapQ);
+    renderWatchlist();
+  }
+
+  // Definitions popover (Figures 1 & 2)
+  const METHOD_NOTES = {
+    regime: {
+      title: "Regime diagnostic: classification rules",
+      intro: "Pairs five-day trading demand against order-book supply conditions to separate routine repricing from genuine liquidity friction.",
+      rows: [
+        ["#F2D7D5", "Stress", "Liquidity stress at or above 7.0 alongside either extreme widening (8.0+) or two-sided presence below 55%. Signals resting depth is struggling to absorb incoming flow."],
+        ["#D6E6F4", "Discovery", "Activity intensity at or above 6.5 while book stress stays below 7.0. Elevated turnover with an intact book points to active price discovery or hedge rebalancing."],
+        ["#F5E9CC", "Repricing", "Repricing velocity at or above 6.5 with subdued trading (activity below 4.5). Quotes adjust rapidly to shared public news with limited need to cross the spread."],
+        ["#DCECE7", "Normal", "Both trading demand and book resilience sit within typical historical ranges for the contract's tenor."],
+        ["#F1F3F6", "Thin", "Fewer than " + DATA.meta.thin_threshold + " on-screen trades over the last five sessions. Relative scores are muted so isolated prints are not misread as regime shifts."]
+      ],
+      foot: "Underlying 0 to 10 scores are non-parametric percentile ranks within each state, product, and tenor rather than z-scores, so single volatility spikes do not distort subsequent baselines."
+    },
+    stress: {
+      title: "Liquidity stress (0 to 10 scale)",
+      intro: "Equal-weighted average of two empirical percentile ranks over the last five sessions: time-weighted percentage spread and inverse best-quote depth, benchmarked against the trailing three months for the same tenor.",
+      rows: [
+        ["#D9EAE3", "Tight (< 4.5)", "Spreads are narrower and top-of-book depth is deeper than typical recent conditions for this strip."],
+        ["#F2E2B8", "Watch (4.5 to 6.5)", "Modest widening or thinner best-quote size, still inside ordinary trading variation."],
+        ["#E6B098", "Stressed (6.5 to 8.0)", "Upper third of recent book cost; execution consumes more spread or clears resting depth faster."],
+        ["#C85A4E", "Acute (8.0+)", "Top quintile of combined spread widening and depth withdrawal relative to the trailing quarter."],
+        ["#F1F3F6", "Thin / no baseline", "Insufficient recent trades or baseline history to assign a reliable rank."]
+      ],
+      foot: "Raw $/MWh bid-ask spread and MW best-quote depth are shown beneath each score so absolute execution cost remains visible."
+    },
+    activity: {
+      title: "Activity intensity (0 to 10 scale)",
+      intro: "Equal-weighted empirical percentile rank of active five-minute trading buckets and cleared on-screen MWh over the last five sessions, measured against the trailing three months for the same tenor.",
+      rows: [
+        ["#E8EEF4", "Low (< 4.0)", "Slower trade arrival and lighter cleared volume than usual for this delivery window."],
+        ["#CFE0EE", "Normal (4.0 to 6.5)", "Routine on-screen participation consistent with recent seasonal and tenor norms."],
+        ["#6B9EC8", "Elevated (6.5 to 8.0)", "Noticeable pickup in trade frequency and volume; pair with liquidity stress to judge how cleanly the book absorbed it."],
+        ["#004B87", "Extreme (8.0+)", "Top quintile of recent immediacy demand for this strip."],
+        ["#F1F3F6", "Thin / no baseline", "Fewer than " + DATA.meta.thin_threshold + " on-screen trades over the last five sessions, or insufficient baseline history."]
+      ],
+      foot: "Matching by tenor ahead (Q+1 through Q+4) prevents normal contract-roll ramp-ups from triggering false high-activity readings."
+    },
+    chg_5d_pct: {
+      title: "Five-day settlement price change (%)",
+      intro: "Percentage change in ASX end-of-day settlement price over five trading days, separating routine drift from material repricing.",
+      rows: [
+        ["#9AC8BE", "+5.0% or more", "Material upward repricing over the week."],
+        ["#D9ECE7", "+1.5% to +5.0%", "Moderate firming along the strip."],
+        ["#F7F8FA", "Within 1.5%", "Broadly stable settlement levels over the five-day window."],
+        ["#F2DCDA", "−1.5% to −5.0%", "Moderate softening along the strip."],
+        ["#D99189", "−5.0% or less", "Material downward repricing over the five-day window."]
+      ],
+      foot: "Latest settlement level and five-day dollar move ($/MWh) appear beneath each percentage."
+    },
+    offscreen_pct: {
+      title: "Off-screen share (% of 5-day volume)",
+      intro: "Block and Exchange for Physical (EFP) MWh as a share of total five-day cleared MWh. Tracks whether institutional size is migrating off the visible order book.",
+      rows: [
+        ["#F7F8FA", "Under 15%", "Price discovery and execution remain predominantly on-screen."],
+        ["#D6E2F0", "15% to 35%", "Routine mix of screen trading and bilaterally negotiated block or EFP prints."],
+        ["#8EA8CC", "35% to 60%", "Substantial off-screen flow; check whether screen depth thinned over the same period."],
+        ["#3B5B8A", "60% or more", "Dominated by block or EFP registrations rather than continuous order-book trading."]
+      ],
+      foot: "Off-screen timestamps reflect ASX registration rather than agreement time."
+    },
+    doi_5d: {
+      title: "Five-day change in open interest (MW)",
+      intro: "Net change in contract open interest over five trading days (lots converted to MW), separating churn from net position building or unwinding.",
+      rows: [
+        ["#8EB4D9", "Build (+50 MW+)", "Meaningful net expansion in open positions over the week."],
+        ["#DCE9F5", "Mild build (+6 to +49 MW)", "Incremental net position additions along the strip."],
+        ["#F7F8FA", "Flat (−5 to +5 MW)", "Little net change in open interest."],
+        ["#F5E1DF", "Mild unwind (−6 to −49 MW)", "Incremental net position reduction."],
+        ["#DF9B94", "Unwind (−50 MW or more)", "Meaningful net closing or rolling out of open positions."]
+      ],
+      foot: "Zero-quote sessions are backfilled from end-of-day settlement files so five-day open interest differences remain continuous."
+    }
+  };
+
+  const methodBtn = document.getElementById("hmMethodBtn");
+  const methodPop = document.getElementById("hmMethodPop");
+  function renderMethodPop() {
+    const info = METHOD_NOTES[activeHmMetric] || METHOD_NOTES.regime;
+    document.getElementById("hmMethodTitle").textContent = info.title;
+    document.getElementById("hmMethodIntro").textContent = info.intro;
+    document.getElementById("hmMethodRows").innerHTML = info.rows.map(([col, band, desc]) =>
+      `<tr><td class="m-band"><span class="hm-swatch"><span class="hm-dot" style="background:${col};"></span>${band}</span></td><td class="m-desc">${desc}</td></tr>`
+    ).join("");
+    document.getElementById("hmMethodFoot").textContent = info.foot;
+  }
+  function setMethodOpen(open) {
+    methodPop.classList.toggle("open", open);
+    methodBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderMethodPop();
+  }
+  methodBtn.addEventListener("click", (e) => { e.stopPropagation(); setMethodOpen(!methodPop.classList.contains("open")); });
+  document.getElementById("hmMethodClose").addEventListener("click", () => setMethodOpen(false));
+  methodPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => { if (methodPop.classList.contains("open")) setMethodOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMethodOpen(false); });
+
+  document.getElementById("hmMetricPills").addEventListener("click", (e) => {
+    if (!e.target.dataset.hm) return;
+    activeHmMetric = e.target.dataset.hm;
+    document.querySelectorAll("#hmMetricPills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.hm === activeHmMetric));
+    buildHeatmap("hmBase", "hmLegendBase", isBaseQ);
+    buildHeatmap("hmCaps", "hmLegendCaps", isCapQ);
+    if (methodPop.classList.contains("open")) renderMethodPop();
+  });
+
+  // ==============================================================
+  // TAB 2: CONTRACT DETAIL
+  // ==============================================================
+  const PALETTE_FLOW   = [[0.2, "#C83E3B"], [0.4, "#D9842B"], [0.6, "#D6B44B"], [0.8, "#78AD5B"], [1.0, "#0E8A8A"]];
+  const PALETTE_STRESS = [[0.2, "#0E8A8A"], [0.4, "#78AD5B"], [0.6, "#D6B44B"], [0.8, "#D9842B"], [1.0, "#C83E3B"]];
+
+  function drawGauge(chart, domId, score, label, palette, dim) {
+    document.getElementById(domId).classList.toggle("thin", !!dim);
+    const hasVal = score != null && !Number.isNaN(score);
+    chart.setOption({
+      animation: false,
+      series: [{
+        type: "gauge", startAngle: 180, endAngle: 0, min: 0, max: 10,
+        radius: "110%", center: ["50%", "76%"], splitNumber: 5,
+        axisLine: { lineStyle: { width: 17, color: palette } },
+        splitLine: { length: 17, distance: -17, lineStyle: { color: "#FFFFFF", width: 3 } },
+        axisTick: { show: false }, axisLabel: { show: false },
+        pointer: { show: hasVal, length: "26%", width: 3.5, offsetCenter: [0, "-78%"], itemStyle: { color: "#1A2433" } },
+        title: { offsetCenter: [0, "-4%"], fontSize: 12.5, fontWeight: 400, color: "#4A5568" },
+        detail: { offsetCenter: [0, "-35%"], fontSize: 28, fontWeight: 600, color: "#1A2433", formatter: () => hasVal ? score.toFixed(1) : "—" },
+        data: [{ value: hasVal ? score : 0, name: label || "—" }]
+      }]
+    }, true);
+  }
+
+  const selState = document.getElementById("selState");
+  const selGroup = document.getElementById("selGroup");
+  const selCode  = document.getElementById("selCode");
+
+  function populateStates() {
+    const states = [...new Set(contracts.map(c => c.state).filter(Boolean))].sort();
+    selState.innerHTML = states.map(s => `<option value="${s}">${s}</option>`).join("");
+  }
+  function populateGroups(state) {
+    const groups = [...new Set(contracts.filter(c => c.state === state).map(c => c.group).filter(Boolean))].sort();
+    selGroup.innerHTML = groups.map(g => `<option value="${g}">${g}</option>`).join("");
+  }
+  function populateCodes(state, group) {
+    const list = contracts.filter(c => c.state === state && c.group === group).sort(deliverySort);
+    selCode.innerHTML = list.map(c => `<option value="${c.code}">${deliveryLabel(c)} (${c.code})</option>`).join("");
+  }
+  function syncSelects(code) {
+    const c = byCode[code]; if (!c) return;
+    selState.value = c.state; populateGroups(c.state);
+    selGroup.value = c.group; populateCodes(c.state, c.group);
+    selCode.value = c.code;
+  }
+
+  selState.addEventListener("change", () => { populateGroups(selState.value); populateCodes(selState.value, selGroup.value); setView("drilldown", selCode.value); });
+  selGroup.addEventListener("change", () => { populateCodes(selState.value, selGroup.value); setView("drilldown", selCode.value); });
+  selCode.addEventListener("change",  () => setView("drilldown", selCode.value));
+
+  document.getElementById("histModePills").addEventListener("click", (e) => {
+    if (!e.target.dataset.hmode) return;
+    activeHistMode = e.target.dataset.hmode;
+    document.querySelectorAll("#histModePills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.hmode === activeHistMode));
+    renderHistory(byCode[selectedCode]);
+  });
+
+  function renderHistory(c) {
+    const h = c.history || {};
+    const commonGrid = { left: 54, right: 58, top: 58, bottom: 26 };
+    const commonTip  = { trigger: "axis", backgroundColor: "#1A2433", borderColor: "#1A2433", borderWidth: 0, textStyle: { color: "#FFFFFF", fontSize: 12 } };
+
+    if (activeHistMode === "price_oi") {
+      drillCharts.cHistory.setOption({
+        animation: false, tooltip: commonTip,
+        legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 3, textStyle: { fontSize: 11.5, color: "#4A5568" } },
+        grid: commonGrid,
+        xAxis: { type: "category", data: h.dates, axisLine: { lineStyle: { color: "#CBD5E1" } }, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+        yAxis: [
+          { type: "value", name: "$/MWh", nameGap: 14, scale: true, nameTextStyle: { fontSize: 10.5, color: "#6B7280" }, splitLine: { lineStyle: { color: "#ECEFF3" } }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+          { type: "value", name: "OI (MW)", nameGap: 14, scale: true, nameTextStyle: { fontSize: 10.5, color: "#6B7280" }, splitLine: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } }
+        ],
+        series: [
+          { name: "Settlement price ($/MWh)", type: "line", data: h.settle, showSymbol: false, lineStyle: { width: 2, color: "#003366" }, itemStyle: { color: "#003366" } },
+          { name: "Open interest (MW, right scale)", type: "line", yAxisIndex: 1, data: h.oi, showSymbol: false, areaStyle: { color: "rgba(0, 85, 150, 0.08)" }, lineStyle: { width: 1.6, color: "#4A89BD" }, itemStyle: { color: "#4A89BD" } }
+        ]
+      }, true);
+    } else if (activeHistMode === "spread_trades") {
+      drillCharts.cHistory.setOption({
+        animation: false, tooltip: commonTip,
+        legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11.5, color: "#4A5568" } },
+        grid: commonGrid,
+        xAxis: { type: "category", data: h.dates, axisLine: { lineStyle: { color: "#CBD5E1" } }, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+        yAxis: [
+          { type: "value", name: "Spread ($)", nameGap: 14, scale: true, nameTextStyle: { fontSize: 10.5, color: "#6B7280" }, splitLine: { lineStyle: { color: "#ECEFF3" } }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+          { type: "value", name: "Trades", nameGap: 14, nameTextStyle: { fontSize: 10.5, color: "#6B7280" }, splitLine: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } }
+        ],
+        series: [
+          { name: "Daily on-screen trades (right scale)", type: "bar", yAxisIndex: 1, data: h.trades, itemStyle: { color: "#D6E2EE" } },
+          { name: "Time-weighted spread ($/MWh)", type: "line", data: h.spread, showSymbol: false, lineStyle: { width: 2, color: "#B83A2D" }, itemStyle: { color: "#B83A2D" } }
+        ]
+      }, true);
+    } else {
+      drillCharts.cHistory.setOption({
+        animation: false, tooltip: commonTip,
+        legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 3, textStyle: { fontSize: 11.5, color: "#4A5568" } },
+        grid: { left: 48, right: 24, top: 58, bottom: 26 },
+        xAxis: { type: "category", data: h.dates, axisLine: { lineStyle: { color: "#CBD5E1" } }, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+        yAxis: {
+          type: "value", name: "Score (0–10)", nameGap: 14, min: 0, max: 10,
+          nameTextStyle: { fontSize: 10.5, color: "#6B7280" },
+          splitLine: { lineStyle: { color: "#ECEFF3" } },
+          axisLabel: { fontSize: 10.5, color: "#6B7280" }
+        },
+        series: [
+          { name: "Liquidity stress",   type: "line", data: h.stress,   showSymbol: false, lineStyle: { width: 2.2, color: "#B83A2D" }, itemStyle: { color: "#B83A2D" } },
+          { name: "Activity intensity", type: "line", data: h.activity, showSymbol: false, lineStyle: { width: 2.0, color: "#003366" }, itemStyle: { color: "#003366" } },
+          { name: "Order flow skew",    type: "line", data: h.flow,     showSymbol: false, lineStyle: { width: 1.6, color: "#0F766E", type: "dashed" }, itemStyle: { color: "#0F766E" } },
+          { name: "Repricing velocity", type: "line", data: h.velocity, showSymbol: false, lineStyle: { width: 1.5, color: "#C78D20" }, itemStyle: { color: "#C78D20" } }
+        ]
+      }, true);
+    }
+  }
+
+  function renderCurveTable(c) {
+    document.getElementById("curveTitle").textContent = `Table 2. ${c.state} ${c.group} forward curve`;
+    const rows = contracts.filter(x => x.state === c.state && x.group === c.group).sort(deliverySort);
+    const maxSettle = Math.max(1, ...rows.map(x => x.kpis.settle || 0));
+    const tbody = document.getElementById("curveBody");
+    tbody.innerHTML = rows.map(x => {
+      const k = x.kpis;
+      const barPct = k.settle != null && k.settle > 0 ? Math.min(88, Math.round(88 * k.settle / maxSettle)) : 0;
+      const settleHtml = k.settle == null
+        ? "—"
+        : `<span class="settle-bar" style="width:${barPct}%"></span><span class="settle-val">$${fmt(k.settle, 2)}</span>`;
+      return `<tr data-code="${x.code}" class="${x.code === c.code ? "selected" : ""}">
+        <td class="left"><strong>${deliveryLabel(x)}</strong><span class="code-muted">${x.code}</span></td>
+        <td class="settle-cell">${settleHtml}</td>
+        <td class="${k.chg_5d > 0 ? "pos" : k.chg_5d < 0 ? "neg" : ""}">${fmtSign(k.chg_5d, 2, "$")}</td>
+        <td>${k.spread_tw_5d == null ? "—" : "$" + fmt(k.spread_tw_5d, 2)}</td>
+        <td>${k.two_sided_5d == null ? "—" : Math.round(k.two_sided_5d) + "%"}</td>
+        <td>${fmtInt(k.vol_mw_5d)}</td>
+        <td>${fmtInt(k.open_interest)}</td>
+        <td class="${k.doi_5d > 0 ? "pos" : k.doi_5d < 0 ? "neg" : ""}">${fmtSign(k.doi_5d, 0)}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", () => {
+      selectedCode = tr.dataset.code; syncSelects(selectedCode); renderDrilldown();
+    }));
+  }
+
+  function renderDrilldown() {
+    const c = byCode[selectedCode]; if (!c) return;
+    const k = c.kpis, s = c.scores;
+    syncSelects(c.code);
+
+    document.getElementById("heroCode").textContent = `${deliveryLabel(c)} ${c.state} ${c.group} (${c.code})`;
+    document.getElementById("heroSub").innerHTML =
+      `<span>${statusHTML(c.regime.tone, c.regime.label)}</span>` +
+      (c.dte != null ? `<span>${c.dte} days to expiry</span>` : "") +
+      `<span style="color:var(--muted);">${c.regime.detail}</span>`;
+
+    document.getElementById("hkSettle").textContent = k.settle == null ? "—" : `$${fmt(k.settle, 2)}`;
+    const chgEl = document.getElementById("hkChg");
+    chgEl.textContent = k.chg_5d == null ? "—" : `${fmtSign(k.chg_5d, 2, "$")} (${fmtSign(k.chg_5d_pct, 1)}%)`;
+    chgEl.className = `k-val ${k.chg_5d > 0 ? "pos" : k.chg_5d < 0 ? "neg" : ""}`;
+    document.getElementById("hkOI").textContent = fmtInt(k.open_interest);
+    const doiEl = document.getElementById("hkDOI");
+    doiEl.textContent = fmtSign(k.doi_5d, 0);
+    doiEl.className = `k-val ${k.doi_5d > 0 ? "pos" : k.doi_5d < 0 ? "neg" : ""}`;
+    document.getElementById("hkVolMW").textContent = fmtInt(k.vol_mw_5d);
+
+    const wb = document.getElementById("warnBanner");
+    if (c.is_thin) {
+      const trdTxt = k.trades_5d === 0 ? "no on-screen trades" : k.trades_5d === 1 ? "1 on-screen trade" : `${k.trades_5d} on-screen trades`;
+      wb.innerHTML = `<strong>Limited liquidity:</strong> ${c.code} recorded ${trdTxt} over the last five sessions; relative scores are dimmed below ${DATA.meta.thin_threshold} trades.`;
+      wb.classList.add("show");
+    } else {
+      wb.innerHTML = "";
+      wb.classList.remove("show");
+    }
+
+    drawGauge(drillCharts.gActivity, "gActivity", s.activity, s.activity_label, PALETTE_FLOW,   c.is_thin);
+    drawGauge(drillCharts.gFlow,     "gFlow",     s.flow,     s.flow_label,     PALETTE_FLOW,   c.is_thin);
+    drawGauge(drillCharts.gStress,   "gStress",   s.stress,   s.stress_label,   PALETTE_STRESS, c.is_thin);
+    drawGauge(drillCharts.gVelocity, "gVelocity", s.velocity, s.velocity_label, PALETTE_STRESS, c.is_thin);
+
+    document.getElementById("aOnScreen").textContent = k.onscreen_share_5d == null ? "—" : `${fmt(k.onscreen_share_5d, 1)}%`;
+    document.getElementById("aWait").textContent     = fmtWait(k.median_wait_min);
+    document.getElementById("aVol").textContent      = `${fmt(c.tot_mwh_5d / 1000, 1)} GWh`;
+
+    document.getElementById("aPresence").textContent = k.two_sided_5d == null ? "—" : `${fmt(k.two_sided_5d, 1)}%`;
+    document.getElementById("aSpread").textContent   = k.spread_tw_5d == null ? "—" : `$${fmt(k.spread_tw_5d, 2)}`;
+    document.getElementById("aDepth").textContent    = k.depth_tw_5d == null ? "—" : `${fmt(k.depth_tw_5d, 1)} MW`;
+
+    renderHistory(c);
+    renderCurveTable(c);
+  }
+
+  // ==============================================================
+  // TAB 3: TRENDS (PHYSICAL METRICS + FULL-HISTORY STRESS TIMELINE)
+  // ==============================================================
+  const TREND_METRIC_META = {
+    spread:        { label: "Quoted spread ($/MWh)",         unit: "$/MWh",  fmt: v => "$" + fmt(v, 2) },
+    spread_pct:    { label: "Quoted spread (% of mid)",      unit: "%",      fmt: v => fmt(v, 2) + "%" },
+    depth:         { label: "Best-quote depth (MW)",         unit: "MW",     fmt: v => fmt(v, 1) + " MW" },
+    two_sided:     { label: "Two-sided presence (%)",        unit: "%",      fmt: v => fmt(v, 1) + "%" },
+    vol_mw:        { label: "Daily cleared volume (MW/day)", unit: "MW/day", fmt: v => fmtInt(v) + " MW" },
+    offscreen_pct: { label: "Off-screen share (%)",          unit: "%",      fmt: v => fmt(v, 1) + "%" },
+    oi:            { label: "Open interest (MW)",            unit: "MW",     fmt: v => fmtInt(v) + " MW" },
+  };
+
+  function initTrendsControls() {
+    document.getElementById("trWindowPills").addEventListener("click", (e) => {
+      if (!e.target.dataset.win) return;
+      trendState.win = e.target.dataset.win;
+      document.querySelectorAll("#trWindowPills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.win === trendState.win));
+      renderTrendsTab();
+    });
+    document.getElementById("trProdPills").addEventListener("click", (e) => {
+      if (!e.target.dataset.prod) return;
+      trendState.prod = e.target.dataset.prod;
+      document.querySelectorAll("#trProdPills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.prod === trendState.prod));
+      renderTrendsTab();
+    });
+    document.getElementById("trAheadPills").addEventListener("click", (e) => {
+      if (!e.target.dataset.ahead) return;
+      trendState.ahead = e.target.dataset.ahead;
+      document.querySelectorAll("#trAheadPills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.ahead === trendState.ahead));
+      renderTrendsTab();
+    });
+    document.getElementById("trSmoothPills").addEventListener("click", (e) => {
+      if (!e.target.dataset.sm) return;
+      trendState.smooth = Number(e.target.dataset.sm);
+      document.querySelectorAll("#trSmoothPills .flt-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.sm) === trendState.smooth));
+      renderContinuousTrend();
+    });
+    document.getElementById("selTrendMetric").addEventListener("change", (e) => {
+      trendState.metric = e.target.value;
+      renderContinuousTrend();
+    });
+  }
+
+  function sliceTail(arr, n) {
+    if (!arr) return [];
+    return (n === "all" || arr.length <= Number(n)) ? arr : arr.slice(arr.length - Number(n));
+  }
+
+  function rollingSmooth(stObj, metric, w) {
+    if (!stObj) return [];
+    if (metric === "offscreen_pct") {
+      const off = stObj.off_mwh || [], tot = stObj.tot_mwh || [];
+      return off.map((_, i) => {
+        let sOff = 0, sTot = 0;
+        for (let j = Math.max(0, i - w + 1); j <= i; j++) {
+          if (off[j] != null && tot[j] != null) { sOff += off[j]; sTot += tot[j]; }
+        }
+        return sTot > 0 ? +(100 * sOff / sTot).toFixed(2) : null;
+      });
+    }
+    const arr = stObj[metric] || [];
+    return arr.map((_, i) => {
+      let sum = 0, cnt = 0;
+      for (let j = Math.max(0, i - w + 1); j <= i; j++) {
+        if (arr[j] != null && !Number.isNaN(arr[j])) { sum += arr[j]; cnt++; }
+      }
+      return cnt > 0 ? +(sum / cnt).toFixed(4) : null;
+    });
+  }
+
+  function renderContinuousTrend() {
+    const contAll = DATA.continuous || {};
+    const key = `${trendState.prod}_${trendState.ahead}`;
+    const block = contAll[key];
+    const mMeta = TREND_METRIC_META[trendState.metric];
+    const prodLbl = trendState.prod === "base" ? "Base quarters" : "$300 caps";
+    document.getElementById("trContTitle").textContent =
+      `Figure 4. ${prodLbl} Q+${trendState.ahead} rolling strip: ${mMeta.label.toLowerCase()}`;
+    document.getElementById("trContSub").textContent =
+      `${trendState.smooth}-day rolling average in fixed physical units across contract rolls; dashed line shows the NEM-wide period average`;
+
+    if (!block || !block.dates || !block.dates.length) {
+      trendCharts.cCont.clear();
+      document.getElementById("trContStats").innerHTML = "<span>No continuous series available for this selection.</span>";
+      return;
+    }
+
+    const dates = sliceTail(block.dates, trendState.win);
+    const states = ["NSW", "QLD", "VIC", "SA"];
+    const allVals = [];
+    const statItems = [];
+
+    const series = states.map(st => {
+      const stObj = block.states ? block.states[st] : null;
+      const smoothed = rollingSmooth(stObj, trendState.metric, trendState.smooth);
+      const vals = sliceTail(smoothed, trendState.win);
+      const clean = vals.filter(v => v != null && !Number.isNaN(v));
+      clean.forEach(v => allVals.push(v));
+      statItems.push({
+        st,
+        cur: clean.length ? clean[clean.length - 1] : null,
+        hi:  clean.length ? Math.max(...clean) : null,
+        lo:  clean.length ? Math.min(...clean) : null,
+      });
+      return {
+        name: st, type: "line", data: vals, showSymbol: false, connectNulls: false,
+        lineStyle: { width: 2, color: STATE_COLORS[st] }, itemStyle: { color: STATE_COLORS[st] }
+      };
+    });
+
+    const periodAvg = allVals.length ? (allVals.reduce((a, b) => a + b, 0) / allVals.length) : null;
+    if (periodAvg != null && series.length) {
+      series[0].markLine = {
+        silent: true, symbol: "none",
+        lineStyle: { color: "#64748B", type: "dashed", width: 1.2 },
+        label: { formatter: `Period avg: ${mMeta.fmt(periodAvg)}`, position: "insideEndTop", fontSize: 11, color: "#4A5568" },
+        data: [{ yAxis: periodAvg }]
+      };
+    }
+
+    trendCharts.cCont.setOption({
+      animation: false,
+      tooltip: { trigger: "axis", backgroundColor: "#1A2433", borderColor: "#1A2433", borderWidth: 0, textStyle: { color: "#FFFFFF", fontSize: 12 } },
+      legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 3, textStyle: { fontSize: 11.5, color: "#4A5568" } },
+      grid: { left: 58, right: 24, top: 54, bottom: 26 },
+      xAxis: { type: "category", data: dates, axisLine: { lineStyle: { color: "#CBD5E1" } }, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: "#6B7280" } },
+      yAxis: {
+        type: "value", name: mMeta.unit, nameGap: 14, scale: true,
+        nameTextStyle: { fontSize: 10.5, color: "#6B7280" },
+        splitLine: { lineStyle: { color: "#ECEFF3" } },
+        axisLabel: { fontSize: 10.5, color: "#6B7280" }
+      },
+      series
+    }, true);
+
+    document.getElementById("trContStats").innerHTML = statItems.map(it =>
+      `<span class="trend-stat"><span class="sq" style="background:${STATE_COLORS[it.st]};"></span><strong>${it.st}</strong> Current ${mMeta.fmt(it.cur)} (High ${mMeta.fmt(it.hi)}, Low ${mMeta.fmt(it.lo)})</span>`
+    ).join("");
+  }
+
+  function stressBandLabel(v) {
+    if (v == null || v < 0) return "No two-sided quote";
+    if (v < 4.5) return "Tight";
+    if (v < 6.5) return "Watch";
+    if (v < 8.0) return "Stressed";
+    return "Acute";
+  }
+
+  function renderTimelineHeatmap() {
+    const contAll = DATA.continuous || {};
+    const key = `${trendState.prod}_${trendState.ahead}`;
+    const block = contAll[key];
+    const prodLbl = trendState.prod === "base" ? "Base quarters" : "$300 caps";
+    document.getElementById("trHeatTitle").textContent =
+      `Figure 5. Full-history liquidity stress timeline (${prodLbl} Q+${trendState.ahead})`;
+
+    if (!block || !block.dates || !block.dates.length) {
+      trendCharts.cHeat.clear();
+      return;
+    }
+
+    const dates = block.dates;
+    const yStates = ["SA", "VIC", "QLD", "NSW"]; // bottom to top -> NSW on top
+    const heatData = [];
+    yStates.forEach((st, yi) => {
+      const stObj = block.states ? block.states[st] : null;
+      const arr = stObj && stObj.fixed_stress ? stObj.fixed_stress : [];
+      for (let xi = 0; xi < dates.length; xi++) {
+        const v = arr[xi];
+        heatData.push([xi, yi, (v == null || Number.isNaN(v)) ? -1 : v]);
+      }
+    });
+
+    // Subtle bracket showing the active Figure 4 zoom window on the full timeline
+    let markArea = undefined;
+    if (trendState.win !== "all" && dates.length > Number(trendState.win)) {
+      const startIdx = dates.length - Number(trendState.win);
+      markArea = {
+        silent: true,
+        itemStyle: { color: "rgba(0, 51, 102, 0.03)", borderColor: "#003366", borderWidth: 1.5 },
+        label: { show: true, position: "top", formatter: "Figure 4 window", fontSize: 10.5, fontWeight: 600, color: "#003366", distance: 4 },
+        data: [[{ xAxis: dates[startIdx] }, { xAxis: dates[dates.length - 1] }]]
+      };
+    }
+
+    trendCharts.cHeat.setOption({
+      animation: false,
+      grid: { left: 48, right: 20, top: 24, bottom: 28 },
+      tooltip: {
+        position: "top",
+        backgroundColor: "#1A2433", borderColor: "#1A2433", borderWidth: 0,
+        textStyle: { color: "#FFFFFF", fontSize: 12 },
+        formatter: (p) => {
+          const xi = p.value[0], yi = p.value[1], sv = p.value[2];
+          const st = yStates[yi];
+          const stObj = block.states[st] || {};
+          const code = (stObj.code && stObj.code[xi]) ? stObj.code[xi] : "—";
+          const spr  = stObj.spread_5d ? stObj.spread_5d[xi] : null;
+          const dep  = stObj.depth_5d  ? stObj.depth_5d[xi]  : null;
+          const scoreLine = sv < 0 ? "No two-sided book" : `${fmt(sv, 1)} / 10 (${stressBandLabel(sv)})`;
+          return `<strong>${dates[xi]} — ${st} (${code})</strong><br/>` +
+                 `Fixed-baseline stress: ${scoreLine}<br/>` +
+                 `5d spread: ${spr == null ? "—" : "$" + fmt(spr, 2)} | 5d depth: ${dep == null ? "—" : fmt(dep, 1) + " MW"}`;
+        }
+      },
+      xAxis: {
+        type: "category", data: dates,
+        axisLine: { lineStyle: { color: "#CBD5E1" } },
+        axisTick: { show: false },
+        axisLabel: { fontSize: 10.5, color: "#6B7280", showMinLabel: true, showMaxLabel: true }
+      },
+      yAxis: {
+        type: "category", data: yStates,
+        axisLine: { show: false }, axisTick: { show: false },
+        splitArea: { show: false },
+        axisLabel: { fontSize: 12, fontWeight: 600, color: "#003366" }
+      },
+      visualMap: {
+        type: "piecewise", show: false, dimension: 2,
+        pieces: [
+          { value: -1, color: "#F1F3F6" },
+          { min: 0,   max: 4.4999, color: "#D9EAE3" },
+          { min: 4.5, max: 6.4999, color: "#F2E2B8" },
+          { min: 6.5, max: 7.9999, color: "#E6B098" },
+          { min: 8.0, max: 10.0,   color: "#C85A4E" },
+        ]
+      },
+      series: [{
+        type: "heatmap",
+        data: heatData,
+        progressive: 0,
+        itemStyle: { borderWidth: 0 },
+        emphasis: { itemStyle: { borderColor: "#1A2433", borderWidth: 1 } },
+        markArea
+      }]
+    }, true);
+
+    const leg = [
+      ["#D9EAE3", "Tight (< 4.5)"],
+      ["#F2E2B8", "Watch (4.5 to 6.5)"],
+      ["#E6B098", "Stressed (6.5 to 8.0)"],
+      ["#C85A4E", "Acute (8.0+)"],
+      ["#F1F3F6", "No two-sided quote"],
+    ];
+    document.getElementById("trHeatLegend").innerHTML = leg
+      .map(([col, txt]) => `<span class="hm-swatch"><span class="hm-dot" style="background:${col};"></span>${txt}</span>`).join("");
+  }
+
+  function renderTrendsTab() {
+    renderContinuousTrend();
+    renderTimelineHeatmap();
+  }
+
+  // ==============================================================
+  // TAB 4: PEER EXPLORER (PARSIMONIOUS CROSS-MARKET VIEW)
+  // ==============================================================
+  const PEER_METRICS = {
+    activity:      { label: "Activity intensity (0–10)",  get: c => c.scores.activity,      fmt: v => fmt(v, 1),              score: true,  signed: false },
+    stress:        { label: "Liquidity stress (0–10)",    get: c => c.scores.stress,        fmt: v => fmt(v, 1),              score: true,  signed: false },
+    chg_5d_pct:    { label: "Five-day price change (%)",  get: c => c.kpis.chg_5d_pct,      fmt: v => fmtSign(v, 1) + "%",    score: false, signed: true  },
+    spread_tw_5d:  { label: "Quoted spread ($/MWh)",      get: c => c.kpis.spread_tw_5d,    fmt: v => "$" + fmt(v, 2),        score: false, signed: false },
+    offscreen_pct: { label: "Off-screen share (%)",       get: c => c.offscreen_pct,        fmt: v => fmt(v, 1) + "%",        score: false, signed: false },
+    vol_mw_5d:     { label: "Five-day volume (MW)",       get: c => c.kpis.vol_mw_5d,       fmt: v => fmtInt(v) + " MW",      score: false, signed: false },
+    doi_5d:        { label: "Five-day ΔOI (MW)",          get: c => c.kpis.doi_5d,          fmt: v => fmtSign(v, 0) + " MW",  score: false, signed: true  },
+  };
+
+  const PEER_PRESETS = {
+    demand_stress: { x: "activity",     y: "stress",        rank: "stress" },
+    price_oi:      { x: "chg_5d_pct",   y: "doi_5d",        rank: "doi_5d" },
+    spread_off:    { x: "spread_tw_5d", y: "offscreen_pct", rank: "offscreen_pct" },
+  };
+
+  function syncPeerPresetHighlight() {
+    let matched = null;
+    for (const [k, p] of Object.entries(PEER_PRESETS)) {
+      if (peerState.xKey === p.x && peerState.yKey === p.y) { matched = k; break; }
+    }
+    peerState.preset = matched;
+    document.querySelectorAll("#peerPresetPills .flt-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === matched));
+  }
+
+  function initPeerControls() {
+    document.getElementById("peerGroups").innerHTML = allGroups.map(g =>
+      `<button class="flt-btn flt-btn-sm ${peerState.groups.has(g) ? "active" : ""}" data-grp="${g}">${g}</button>`
+    ).join("");
+
+    const opts = Object.entries(PEER_METRICS).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join("");
+    const sx = document.getElementById("selScatterX");
+    const sy = document.getElementById("selScatterY");
+    const sr = document.getElementById("selRankMetric");
+    sx.innerHTML = opts; sy.innerHTML = opts; sr.innerHTML = opts;
+    sx.value = peerState.xKey; sy.value = peerState.yKey; sr.value = peerState.rankKey;
+
+    document.getElementById("peerStates").addEventListener("click", (e) => {
+      const st = e.target.dataset.st; if (!st) return;
+      if (peerState.states.has(st) && peerState.states.size > 1) peerState.states.delete(st);
+      else peerState.states.add(st);
+      e.target.classList.toggle("active", peerState.states.has(st));
+      renderPeersTab();
+    });
+    document.getElementById("peerTenors").addEventListener("click", (e) => {
+      const tn = e.target.dataset.tn; if (!tn) return;
+      if (peerState.tenors.has(tn) && peerState.tenors.size > 1) peerState.tenors.delete(tn);
+      else peerState.tenors.add(tn);
+      e.target.classList.toggle("active", peerState.tenors.has(tn));
+      renderPeersTab();
+    });
+    document.getElementById("peerGroups").addEventListener("click", (e) => {
+      const grp = e.target.dataset.grp; if (!grp) return;
+      if (peerState.groups.has(grp) && peerState.groups.size > 1) peerState.groups.delete(grp);
+      else peerState.groups.add(grp);
+      e.target.classList.toggle("active", peerState.groups.has(grp));
+      renderPeersTab();
+    });
+    document.getElementById("chkHideThin").addEventListener("change", (e) => { peerState.hideThin = e.target.checked; renderPeersTab(); });
+    document.getElementById("peerFocus").addEventListener("change", (e) => { peerState.focusCode = e.target.value; renderPeersTab(); });
+
+    document.getElementById("peerPresetPills").addEventListener("click", (e) => {
+      const pk = e.target.dataset.preset;
+      if (!pk || !PEER_PRESETS[pk]) return;
+      const p = PEER_PRESETS[pk];
+      peerState.xKey = p.x; peerState.yKey = p.y; peerState.rankKey = p.rank;
+      sx.value = p.x; sy.value = p.y; sr.value = p.rank;
+      syncPeerPresetHighlight();
+      renderPeersTab();
+    });
+
+    sx.addEventListener("change", () => { peerState.xKey = sx.value; syncPeerPresetHighlight(); renderPeersTab(); });
+    sy.addEventListener("change", () => { peerState.yKey = sy.value; syncPeerPresetHighlight(); renderPeersTab(); });
+    sr.addEventListener("change", () => { peerState.rankKey = sr.value; renderPeersTab(); });
+  }
+
+  function filteredCohort() {
+    return contracts.filter(c => {
+      if (!peerState.states.has(c.state)) return false;
+      if (!peerState.groups.has(c.group)) return false;
+      const tKey = [1, 2, 3, 4].includes(c.ahead) ? String(c.ahead) : "other";
+      if (!peerState.tenors.has(tKey)) return false;
+      if (peerState.hideThin && c.is_thin) return false;
+      return true;
+    });
+  }
+
+  function pctInCohort(val, arr) {
+    const clean = arr.filter(v => v != null && !Number.isNaN(v));
+    if (val == null || Number.isNaN(val) || clean.length < 2) return null;
+    const less = clean.filter(v => v < val).length;
+    const eq   = clean.filter(v => v === val).length;
+    return Math.round(100 * (less + 0.5 * (eq - 1)) / (clean.length - 1));
+  }
+
+  function renderPeersTab() {
+    const cohort = filteredCohort();
+    const focusSel = document.getElementById("peerFocus");
+    focusSel.innerHTML = `<option value="">None</option>` + cohort.map(c =>
+      `<option value="${c.code}">${c.code} (${c.state} ${deliveryLabel(c)})</option>`
+    ).join("");
+    if (cohort.some(c => c.code === peerState.focusCode)) focusSel.value = peerState.focusCode;
+    else focusSel.value = "";
+    const focusObj = focusSel.value ? byCode[focusSel.value] : null;
+
+    const mx = PEER_METRICS[peerState.xKey];
+    const my = PEER_METRICS[peerState.yKey];
+    const mr = PEER_METRICS[peerState.rankKey];
+
+    // Concise 1-line summary
+    let sumTxt = `Showing <strong>${cohort.length}</strong> contracts.`;
+    if (focusObj) {
+      const rv = mr.get(focusObj);
+      const pr = pctInCohort(rv, cohort.map(mr.get));
+      sumTxt += ` Focus <strong>${focusObj.code}</strong>: ${mr.fmt(rv)} for ${mr.label.toLowerCase()}${pr == null ? "" : ` (${pr}th percentile)`}.`;
+    } else {
+      sumTxt += " Select a focus contract above to highlight its cohort rank.";
+    }
+    document.getElementById("peerSummary").innerHTML = sumTxt;
+
+    // Bubble sizing fixed to Open Interest
+    const maxOI = Math.max(1, ...cohort.map(c => c.kpis.open_interest || 0));
+    const szFn = (c) => 8 + 18 * Math.sqrt(Math.max(0, c.kpis.open_interest || 0) / maxOI);
+
+    const statesList = ["NSW", "QLD", "VIC", "SA"].filter(st => peerState.states.has(st));
+    const scatterSeries = statesList.map(st => {
+      const pts = cohort.filter(c => c.state === st).map(c => {
+        const xv = mx.get(c), yv = my.get(c);
+        if (xv == null || yv == null || Number.isNaN(xv) || Number.isNaN(yv)) return null;
+        const isFocus = focusObj && c.code === focusObj.code;
+        return {
+          value: [xv, yv], code: c.code, contract: c,
+          symbolSize: isFocus ? Math.max(16, szFn(c) + 4) : szFn(c),
+          itemStyle: {
+            color: STATE_COLORS[st] || "#4A5568",
+            opacity: c.is_thin ? 0.35 : 0.84,
+            borderColor: isFocus ? "#1A2433" : "#FFFFFF",
+            borderWidth: isFocus ? 2.5 : 1,
+          },
+          label: isFocus ? { show: true, position: "top", formatter: c.code, fontSize: 11, fontWeight: 600, color: "#003366" } : { show: false }
+        };
+      }).filter(Boolean);
+      return { name: st, type: "scatter", data: pts };
+    });
+
+    // Clean threshold guides & subtle quadrant labels on Demand vs Stress
+    if (scatterSeries.length) {
+      if (peerState.xKey === "activity" && peerState.yKey === "stress") {
+        scatterSeries[0].markLine = {
+          silent: true, symbol: "none",
+          lineStyle: { color: "#CBD5E1", type: "dashed", width: 1 },
+          label: { show: false },
+          data: [{ xAxis: 6.5 }, { yAxis: 7.0 }]
+        };
+        scatterSeries[0].markPoint = {
+          silent: true, symbol: "rect", symbolSize: 0,
+          label: { show: true, fontSize: 10.5, color: "#94A3B8", fontWeight: 500 },
+          data: [
+            { coord: [3.2, 0.7], label: { formatter: "Normal" } },
+            { coord: [8.3, 0.7], label: { formatter: "Active discovery" } },
+            { coord: [8.3, 9.4], label: { formatter: "Liquidity stress" } },
+          ]
+        };
+      } else if (mx.signed || my.signed) {
+        const zeroLines = [];
+        if (mx.signed) zeroLines.push({ xAxis: 0 });
+        if (my.signed) zeroLines.push({ yAxis: 0 });
+        scatterSeries[0].markLine = {
+          silent: true, symbol: "none",
+          lineStyle: { color: "#CBD5E1", type: "dashed", width: 1 },
+          label: { show: false }, data: zeroLines
+        };
+      }
+    }
+
+    peerCharts.cScatter.setOption({
+      animation: false,
+      legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#4A5568" } },
+      grid: { left: 56, right: 24, top: 36, bottom: 44 },
+      tooltip: {
+        trigger: "item",
+        backgroundColor: "#1A2433", borderColor: "#1A2433", borderWidth: 0,
+        textStyle: { color: "#FFFFFF", fontSize: 12 },
+        formatter: (p) => {
+          const c = p.data.contract;
+          return `<strong>${c.code}</strong> (${c.state} ${c.group}, ${deliveryLabel(c)})<br/>` +
+                 `${mx.label}: ${mx.fmt(p.data.value[0])}<br/>` +
+                 `${my.label}: ${my.fmt(p.data.value[1])}<br/>` +
+                 `OI: ${fmtInt(c.kpis.open_interest)} MW; Regime: ${c.regime.label}`;
+        }
+      },
+      xAxis: {
+        type: "value", name: mx.label, nameLocation: "middle", nameGap: 26,
+        min: mx.score ? 0 : null, max: mx.score ? 10 : null, scale: !mx.score,
+        nameTextStyle: { fontSize: 11.5, color: "#4A5568" },
+        axisLine: { lineStyle: { color: "#CBD5E1" } },
+        splitLine: { lineStyle: { color: "#F1F3F6" } },
+        axisLabel: { fontSize: 10.5, color: "#6B7280" }
+      },
+      yAxis: {
+        type: "value", name: my.label, nameLocation: "middle", nameGap: 40,
+        min: my.score ? 0 : null, max: my.score ? 10 : null, scale: !my.score,
+        nameTextStyle: { fontSize: 11.5, color: "#4A5568" },
+        axisLine: { lineStyle: { color: "#CBD5E1" } },
+        splitLine: { lineStyle: { color: "#F1F3F6" } },
+        axisLabel: { fontSize: 10.5, color: "#6B7280" }
+      },
+      series: scatterSeries
+    }, true);
+
+    const scoredItems = cohort
+      .map(c => ({ c, val: mr.get(c) }))
+      .filter(x => x.val != null && !Number.isNaN(x.val));
+    scoredItems.sort((a, b) => mr.signed ? (Math.abs(b.val) - Math.abs(a.val)) : (b.val - a.val));
+    let shown = scoredItems.slice(0, 16);
+    if (focusObj && !shown.some(x => x.c.code === focusObj.code)) {
+      const fItem = scoredItems.find(x => x.c.code === focusObj.code);
+      if (fItem) shown.push(fItem);
+    }
+    shown.sort((a, b) => a.val - b.val);
+
+    peerCharts.cRank.setOption({
+      animation: false,
+      grid: { left: 132, right: 64, top: 14, bottom: 26 },
+      tooltip: {
+        trigger: "axis", axisPointer: { type: "shadow" },
+        backgroundColor: "#1A2433", borderColor: "#1A2433", borderWidth: 0,
+        textStyle: { color: "#FFFFFF", fontSize: 12 },
+        formatter: (params) => {
+          const item = params[0].data;
+          const pct = pctInCohort(item.value, cohort.map(mr.get));
+          return `<strong>${item.code}</strong> (${item.state} ${item.delivery})<br/>` +
+                 `${mr.label}: ${mr.fmt(item.value)}` +
+                 (pct == null ? "" : `<br/>Cohort rank: ${pct}th percentile`);
+        }
+      },
+      xAxis: {
+        type: "value", min: mr.score ? 0 : null, max: mr.score ? 10 : null,
+        splitLine: { lineStyle: { color: "#ECEFF3" } }, axisLine: { show: false },
+        axisLabel: { fontSize: 10.5, color: "#6B7280" }
+      },
+      yAxis: {
+        type: "category", data: shown.map(x => `${x.c.code} (${deliveryLabel(x.c)})`),
+        axisTick: { show: false }, axisLine: { lineStyle: { color: "#94A3B8" } },
+        axisLabel: { fontSize: 11, color: "#334155" }
+      },
+      series: [{
+        type: "bar", barMaxWidth: 16,
+        data: shown.map(x => {
+          const isFocus = focusObj && x.c.code === focusObj.code;
+          const col = isFocus ? "#003366" : (mr.signed && x.val < 0 ? "#B83A2D" : "#7BA4C7");
+          return { value: x.val, code: x.c.code, state: x.c.state, delivery: deliveryLabel(x.c), itemStyle: { color: col } };
+        }),
+        label: { show: true, position: "right", fontSize: 10.5, color: "#4A5568", formatter: (p) => mr.fmt(p.value) }
+      }]
+    }, true);
+  }
+
+  // Init
+  populateStates();
+  syncSelects(selectedCode);
+  initTrendsControls();
+  initPeerControls();
+  renderRadar();
+})();
+</script>
+</body>
+</html>
