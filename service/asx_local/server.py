@@ -16,12 +16,16 @@ Routes
   UPLOAD_KEY secret, if set, replaces it (the way to reset a lost key).
   POST /admin/claim          first connection only: returns the new key
   GET  /admin/status         daily build status
-  POST /admin/run-now        start a build now (07:30-15:30 only)
+  POST /admin/run-now        start a full build now (any time of day)
   GET  /admin/log            the latest build log (?date=yyyymmdd for another day)
   GET  /admin/files          every data file: path, size, modified time
   GET  /admin/files/<path>   download one data file
   POST /admin/upload-tar     add data files (a .tar of paths inside the data folder)
   POST /admin/upload-done    the last batch has been sent: builds may start
+  GET  /admin/code           the pipeline/dashboard code the builds run (file hashes)
+  POST /admin/code           replace some of those files (a .tar); every .py must compile
+  POST /admin/code/undo      go back to the version before the last change
+  POST /admin/rebuild-page   rebuild the dashboard page only (no ASX download; any time)
 
 Settings: config.json (PC) or the file named by ASX_CONFIG (Fly: config.fly.json).
 Secrets come from environment variables (Fly secrets) or secrets.json on a PC:
@@ -47,6 +51,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from .code import CodeStore
 from .daily import DailyRunner
 from .poller import SYD, Poller
 
@@ -95,6 +100,7 @@ def load_config():
         "live_polling": svc.get("live_polling", False),
         "ssl_verify": ssl if isinstance(ssl, bool) else str(ssl),
         "daily": root["daily"],
+        "code_dir": root.get("code_dir", ""),
         "email": root.get("email", {}),
     }
 
@@ -105,6 +111,7 @@ KEY_FILE = Path(CFG["service_dir"]) / "admin_key"
 
 poller = None
 runner = None
+code_store = CodeStore(CFG["code_dir"], ROOT_DIR) if CFG.get("code_dir") else None
 
 
 # ------------------------------------------------------------------ background tasks
@@ -132,6 +139,8 @@ async def lifespan(app):
         poller = Poller(tok, CFG["provisional_dir"], verify=CFG["ssl_verify"])
         tasks.append(asyncio.create_task(poller.run()))
     runner = DailyRunner(CFG, poller)
+    if code_store:
+        log.info("pipeline code: %s", code_store.sync_from_image())
     if runner.status.get("running"):                  # stopped mid-build last time
         runner.status["running"] = False
         runner._save()
@@ -255,7 +264,7 @@ def health():
 async def _start_build():
     if runner.status.get("running"):
         return {"started": False, "reason": "a build is already running"}
-    reason = runner.window_reason(datetime.now(SYD)) or runner.data_reason()
+    reason = runner.data_reason()          # manual runs: any time (the scripts guard the finals)
     if reason:
         return {"started": False, "reason": reason}
     asyncio.get_running_loop().run_in_executor(None, lambda: runner.run(manual=True))
@@ -367,6 +376,60 @@ def admin_upload_done():
     """The notebook calls this after the last batch, so builds needn't wait the 20 minutes."""
     runner.hold_until = 0
     return {"ok": True, "data_reason": runner.data_reason()}
+
+
+@app.post("/admin/rebuild-page", dependencies=[Depends(admin)])
+async def admin_rebuild_page():
+    if runner.lock.locked():
+        return {"started": False, "reason": "a build is running - try again in a few minutes"}
+    asyncio.get_running_loop().run_in_executor(None, runner.run_page)
+    return {"started": True}
+
+
+def _need_code_store():
+    if not code_store:
+        raise HTTPException(400, "This copy runs the code from the folder it was started in")
+
+
+@app.get("/admin/code", dependencies=[Depends(admin)])
+def admin_code():
+    _need_code_store()
+    return JSONResponse({"source": code_store.source(), "files": code_store.manifest()}, headers=NO_STORE)
+
+
+@app.post("/admin/code", dependencies=[Depends(admin)])
+async def admin_code_publish(request: Request):
+    _need_code_store()
+    body = await request.body()
+    if len(body) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Too large for code")
+    if not runner.lock.acquire(blocking=False):
+        raise HTTPException(409, "A build is running - try again in a few minutes")
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tmp:
+            tmp.write(body)
+        try:
+            changed = await asyncio.to_thread(code_store.publish, tmp.name)
+        except (ValueError, tarfile.TarError) as e:
+            raise HTTPException(400, str(e))
+        finally:
+            os.unlink(tmp.name)
+    finally:
+        runner.lock.release()
+    return {"ok": True, "changed": changed}
+
+
+@app.post("/admin/code/undo", dependencies=[Depends(admin)])
+def admin_code_undo():
+    _need_code_store()
+    if not runner.lock.acquire(blocking=False):
+        raise HTTPException(409, "A build is running - try again in a few minutes")
+    try:
+        return {"ok": True, "now": code_store.undo()}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        runner.lock.release()
 
 
 def _extract(tar_path):

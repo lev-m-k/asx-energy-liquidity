@@ -3,6 +3,7 @@
   "data_dir": "/data/asx",
   "output_dir": "/data/dashboard",
   "state_dir": "/data/service",
+  "code_dir": "/data/code",
   "ssl_verify": true,
   "service": {
     "host": "0.0.0.0",
@@ -56,7 +57,8 @@
           "{python}",
           "{root}/dashboard/build_dashboard.py"
         ],
-        "cwd": "{root}/dashboard"
+        "cwd": "{root}/dashboard",
+        "page": true
       }
     ]
   }

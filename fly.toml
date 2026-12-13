@@ -1,7 +1,7 @@
 # Fly.io settings for the ASX liquidity dashboard.
 # Change `app` to a unique name before the first deploy (it becomes <app>.fly.dev).
 app = "aer-asx-liquidity"
-primary_region = "sin"            # Singapore
+primary_region = "sin"            # Singapore: Fly is closing Sydney (no new apps there)
 
 [build]
 
@@ -21,6 +21,7 @@ primary_region = "sin"            # Singapore
 
 [[mounts]]
   source = "asx_data"             # the data disk, created by the setup workflow
+  initial_size = "5gb"            # size if a deploy has to create it
   destination = "/data"
   snapshot_retention = 14         # Fly keeps a daily snapshot of the disk for this many days
   auto_extend_size_threshold = 80 # when the disk is 80% full, grow it...

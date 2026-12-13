@@ -14,7 +14,10 @@ When it runs
   - catch-up: if the PC was off or asleep at 07:45, it runs as soon as the service is next
     running that day
   - retries a failed build every `retry_minutes`, up to `max_attempts` times a day
-  - "Run now" in the notebook (or POST /run-now) starts one immediately
+  - "Run now" in the notebook starts one immediately, at any time of day: the download
+    scripts only fetch days whose ASX finals are out (run_all_updates.last_final_date and
+    asx_ticker_history.last_final_date), so a manual run can't store preliminary data.
+    The 07:30-15:30 window only applies to the automatic schedule.
 """
 
 import json
@@ -53,6 +56,10 @@ class DailyRunner:
         self.email = cfg.get("email") or {}
         self.poller = poller
         self.root = Path(cfg.get("root_dir") or Path(__file__).resolve().parents[2])
+        # On Fly the builds run the code kept on the data disk (see code.py), so it can be
+        # updated from the notebooks; {pipeline} and {root}/dashboard point there.
+        self.code_root = Path(cfg["code_dir"]) if cfg.get("code_dir") else self.root
+        self.page_steps = [s for s in self.steps if s.get("page")]
         # Don't build until these data files exist (on Fly: until your data has been uploaded),
         # so a first build can't start the appended CSVs from scratch.
         self.require_files = [self.asx_dir / f for f in d.get("require_files", [])]
@@ -120,7 +127,7 @@ class DailyRunner:
             return {"started": False, "reason": "a build is already running"}
         try:
             now = datetime.now(SYD)
-            reason = self.window_reason(now) or self.data_reason()
+            reason = (None if manual else self.window_reason(now)) or self.data_reason()
             if reason:
                 return {"started": False, "reason": reason}
             today = now.date().isoformat()
@@ -175,9 +182,39 @@ class DailyRunner:
             self._save()
             self.lock.release()
 
-    def _run_steps(self, steps, lf):
+    def run_page(self):
+        """Rebuild the dashboard page only, from the data already on disk: no ASX download,
+        so it's allowed at any time. Doesn't count as the day's build."""
+        if not self.page_steps:
+            return {"started": False, "reason": "no step is marked \"page\": true in the config"}
+        if not self.lock.acquire(blocking=False):
+            return {"started": False, "reason": "a build is already running"}
+        try:
+            reason = self.data_reason()
+            if reason:
+                return {"started": False, "reason": reason}
+            now = datetime.now(SYD)
+            rec = []
+            self.status["page_build"] = {"running": True, "started": now.isoformat(timespec="seconds"),
+                                         "result": None, "steps": rec}
+            self._save()
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+            log_path = self.log_dir / f"daily_{now:%Y%m%d}.log"
+            with open(log_path, "a", encoding="utf-8") as lf:
+                lf.write(f"\n===== page rebuild {now:%Y-%m-%d %H:%M:%S} =====\n")
+                failed = self._run_steps(self.page_steps, lf, record=rec)
+                lf.write(f"\n===== page rebuild {'OK' if not failed else 'FAILED: ' + failed} =====\n")
+            self.status["page_build"].update(running=False, result="ok" if not failed else f"failed: {failed}")
+            self._save()
+            return {"started": True, "ok": not failed, "failed": failed}
+        finally:
+            self.status.setdefault("page_build", {})["running"] = False
+            self.lock.release()
+
+    def _run_steps(self, steps, lf, record=None):
         """Run steps in order; return the name of the first that fails, else None.
         A failed step stops the rest, unless it has "continue_on_error": true."""
+        record = self.status["steps"] if record is None else record
         first_failed = None
         for step in steps:
             cmd = [self._fill(a) for a in step["cmd"]]
@@ -194,8 +231,7 @@ class DailyRunner:
                 lf.write(f"could not start: {e}\n")
                 rc = "could not start"
             secs = round((datetime.now(SYD) - t0).total_seconds())
-            self.status["steps"].append({"step": step.get("name", cmd[-1]), "result": rc,
-                                         "seconds": secs})
+            record.append({"step": step.get("name", cmd[-1]), "result": rc, "seconds": secs})
             self._save()
             if rc != 0:
                 name = step.get("name", " ".join(cmd))
@@ -209,6 +245,8 @@ class DailyRunner:
     # ------------------------------------------------------------- helpers
     def _fill(self, s):
         root = self.root
+        code = self.code_root
+        s = str(s).replace("{pipeline}", str(code / "pipeline")).replace("{root}/dashboard", str(code / "dashboard"))
         return (str(s).replace("{python}", sys.executable).replace("{asx_dir}", str(self.asx_dir))
                 .replace("{data_dir}", str(self.asx_dir))
                 .replace("{root}", str(root)).replace("{pipeline}", str(root / "pipeline"))
