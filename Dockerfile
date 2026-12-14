@@ -6,7 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TZ=Australia/Sydney \
     ASX_CONFIG=/srv/config.fly.json \
-    ASX_DASHBOARD_ROOT=/srv
+    ASX_DASHBOARD_ROOT=/srv \
+    MPLCONFIGDIR=/tmp/matplotlib
 
 WORKDIR /srv
 COPY requirements.txt .
